@@ -230,7 +230,7 @@ export type NepriradenaPlatba = {
   /** Vyzerá to na platbu klienta? `false` = vrátka z obchodu, vklad, kaucia. */
   klientsky: boolean;
   /** Odkiaľ je návrh: aby človek vedel, čomu verí. */
-  zdrojNavrhu: "naucene" | "faktura" | "firma" | "meno" | "meno+suma" | "suma" | "";
+  zdrojNavrhu: "naucene" | "rucne" | "faktura" | "firma" | "meno" | "meno+suma" | "suma" | "";
   /**
    * Jeden prevod za viacerých klientov — návrh, komu koľko.
    * Keď je vyplnené, platba sa NEMÁ priradiť jednému človeku celá.
@@ -678,6 +678,27 @@ export function chybaZoznamuMien(klient: string, znamiKlienti: string[]): string
   return `„${klient.slice(0, 120)}“ nie je jeden klient, ale zoznam ${mena.length} mien. Vyber jedného z nich, alebo platbu rozdeľ medzi nich.`;
 }
 
+/**
+ * Ručne zapísaná platba (bez pohybu v banke), ktorú tento príjem vysvetľuje:
+ * nie hotovosť, suma na korunu, do 7 dní a PRIEZVISKO klienta v texte prevodu.
+ * Bez mena sa nepáruje — dve platby po 7 790 v jeden týždeň sú bežné.
+ * Jedna definícia pre návrh (`nepriradene`) aj zápis (`api/platby.ts`).
+ */
+export function rucnaPlatbaPohybu(
+  r: Pick<FioRiadok, "date" | "amount_czk">,
+  text: string,
+  platby: Pick<Platba, "id" | "klient" | "datum" | "sumaCzk" | "sposob" | "fioId" | "zruseneAt">[],
+  obsadene: Set<string> = new Set(),
+) {
+  const t = tokeny(text);
+  const den = r.date.slice(0, 10);
+  return platby
+    .filter((p) => !p.zruseneAt && !p.fioId && p.sposob !== "hotovost" && !obsadene.has(p.id)
+      && Math.abs(Math.round(p.sumaCzk) - Math.round(r.amount_czk)) <= 1
+      && dniMedzi(p.datum, den) <= 7 && sediPriezviskom(t, p.klient))
+    .sort((a, b) => dniMedzi(a.datum, den) - dniMedzi(b.datum, den))[0] || null;
+}
+
 export function nepriradene(
   fio: FioRiadok[],
   platby: Platba[],
@@ -701,6 +722,7 @@ export function nepriradene(
   // kandidátom pre druhý — viď `volnePtPlatby`.
   const volne = volnePtPlatby(ptPlatby, platby);
   const out: NepriradenaPlatba[] = [];
+  const rucneObsadene = new Set<string>();
   for (const r of fio) {
     if (r.amount_czk <= 0) continue;
     if (uz.has(r.id) || nieKlient.has(r.id)) continue;
@@ -710,6 +732,28 @@ export function nepriradene(
     if (/vklad do bankomatu|vklad hotovosti/i.test(text)) continue;
     // Peniaze vrátené z rezervného účtu PSB nie sú platba klienta.
     if (jePrevodRezervy(r.counterparty)) continue;
+    /**
+     * UŽ ZAPÍSANÁ RUČNE (Jerry, 30. 11. 2026). Jarek Heinrich zaplatil
+     * Terezke na osobný účet, ona platbu 29. 11. zapísala v Kokpite ručne
+     * a peniaze preposlala na Fio („Platba Jaroslav Heinrich · Terézia
+     * Zaťková“). Pohyb potom visel medzi nepriradenými bez návrhu — dvaja
+     * Heinrichovci a „Jaroslav“ nie je „Jarek“ — a priradenie by tržbu
+     * zdvojilo. Ručná platba bez pohybu, s tou istou sumou do týždňa
+     * a s menom klienta v texte je návrh na SPOJENIE: rozhodne človek,
+     * `zapisPriradenie` potom ručnú platbu len pripojí k pohybu.
+     */
+    const rucna = rucnaPlatbaPohybu(r, text, platby, rucneObsadene);
+    if (rucna) {
+      rucneObsadene.add(rucna.id);
+      out.push({
+        fioId: r.id, datum: r.date.slice(0, 10), suma: r.amount_czk, text,
+        kandidati: [rucna.klient],
+        poznamka: `${rucna.klient} má túto platbu zapísanú ručne ${rucna.datum.slice(8, 10).replace(/^0/, "")}. ${rucna.datum.slice(5, 7).replace(/^0/, "")}. — priradenie ju len spojí s bankou, druhá platba nevznikne.`,
+        klientsky: true,
+        zdrojNavrhu: "rucne",
+      });
+      continue;
+    }
     /**
      * Naučené pravidlo platí, len keď ukazuje na JEDNÉHO človeka. Pred
      * 21. 10. 2026 sa vedelo naučiť aj zo zoznamu z fakturačného kontaktu

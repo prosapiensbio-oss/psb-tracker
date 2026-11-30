@@ -1984,7 +1984,7 @@ export function KlientStol({ clients, mena, data, kalUdalosti, btcSats, btc, onO
                   <span style={{ flex: 1, color: C.textMuted, fontSize: 11.5 }}>
                     {x.text.slice(0, 70)}
                     <span style={{ color: C.textDim }}>
-                      {" · "}{x.zdrojNavrhu === "suma" ? "podľa sumy a dňa" : x.zdrojNavrhu === "naucene" ? "naučené" : "podľa mena"}
+                      {" · "}{x.zdrojNavrhu === "suma" ? "podľa sumy a dňa" : x.zdrojNavrhu === "naucene" ? "naučené" : x.zdrojNavrhu === "rucne" ? "už zapísaná ručne" : "podľa mena"}
                       {x.kandidati.length > 1 ? ` · ${x.kandidati.length} možností` : ""}
                     </span>
                   </span>

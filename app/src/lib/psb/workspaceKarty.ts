@@ -349,6 +349,7 @@ function naRiadokPlatby(p: PlatbaZdroj): NepriradenaPlatba {
 
 const DOVOD_NAVRHU: Record<string, string> = {
   naucene: "už potvrdený platiteľ",
+  rucne: "už zapísaná ručne",
   faktura: "číslo faktúry v platbe",
   firma: "firma alebo IČO klienta",
   meno: "meno v platbe",

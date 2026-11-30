@@ -43,6 +43,7 @@ const ZDROJ_ROZDELENIA: Record<string, string> = {
 
 const ZDROJ: Record<string, string> = {
   naucene: "už potvrdené pravidlo",
+  rucne: "už zapísaná ručne — len sa spojí s bankou",
   faktura: "variabilný symbol sedí s faktúrou",
   firma: "firma alebo IČO klienta",
   meno: "meno v platbe",

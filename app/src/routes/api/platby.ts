@@ -7,7 +7,7 @@ import { fmtCZK, normName } from "../../lib/psb/format";
 import { bindings } from "../../lib/bindings.server";
 import {
   chybaZoznamuMien, cislaVTexte, fakturyZIdokladu, nepriradene, porovnajPlatby, smieSaZapamatat, vzorPlatby,
-  sposobZRiadku, textPlatby, TOLERANCIA_FAKTURY, type CenaBalicka, type Diel, type FakturaVzor, type FioRiadok, type Platba,
+  sposobZRiadku, textPlatby, rucnaPlatbaPohybu, TOLERANCIA_FAKTURY, type CenaBalicka, type Diel, type FakturaVzor, type FioRiadok, type Platba,
 } from "../../lib/psb/platbyEvidencia";
 import { balicekZPlatby } from "../../lib/psb/balicekZPlatby";
 import { prijmyNaOtazku } from "../../lib/psb/zositZdvojenia";
@@ -51,7 +51,7 @@ const uid = () => crypto.randomUUID();
  * vracia von, aby sa „nestalo sa nič" už nikdy nemohlo tváriť ako úspech
  * (CLAUDE.md: ticho zlyhávajúci zápis je horší než hlasitá chyba).
  */
-type StavZapisu = "nova" | "obnovena" | "uz-bola";
+type StavZapisu = "nova" | "obnovena" | "uz-bola" | "spojena";
 type VysledokZapisu = { ok: true; stav: StavZapisu } | { ok: false; error: string };
 
 /**
@@ -118,6 +118,25 @@ async function zapisPriradenie(
          WHERE id = ?1`,
     ).bind(uz.id, v.datum, v.suma, v.sposob, v.poznamka, v.kto || null, v.vopred ? 1 : 0, v.klient).run();
     return { ok: true, stav: "obnovena" };
+  }
+  /**
+   * RUČNE ZAPÍSANÁ PLATBA SA LEN SPOJÍ (30. 11. 2026, Heinrich cez Terezku).
+   * Keď klient už má tú istú platbu zapísanú ručne a bez pohybu, nová by
+   * tržbu zdvojila. Pravidlo je `rucnaPlatbaPohybu` — to isté, podľa ktorého
+   * obrazovka návrh ukázala. Pri dieloch nie: tam suma nesedí na celý pohyb.
+   */
+  if (!dielyPohybu) {
+    const r = await DB.prepare("SELECT id, date, amount_czk, counterparty, note, typ FROM fio_transactions WHERE id = ?1").bind(v.fioId).first<FioRiadok>();
+    if (r) {
+      const kandidati = ((await DB.prepare(
+        "SELECT id, klient, datum, suma_czk, sposob, fio_id, poznamka, zrusene_at FROM platby WHERE fio_id IS NULL AND zrusene_at IS NULL AND ABS(suma_czk - ?1) <= 1",
+      ).bind(r.amount_czk).all()).results || []) as unknown as PlatbaRiadok[];
+      const rucna = rucnaPlatbaPohybu(r, textPlatby(r), kandidati.filter((x) => normName(x.klient) === k).map(naPlatbu));
+      if (rucna) {
+        const zmena = await DB.prepare("UPDATE platby SET fio_id = ?1 WHERE id = ?2 AND fio_id IS NULL AND zrusene_at IS NULL").bind(v.fioId, rucna.id).run();
+        if (zmena.meta.changes) return { ok: true, stav: "spojena" };
+      }
+    }
   }
   await DB.prepare(
     "INSERT INTO platby (id, klient, datum, suma_czk, sposob, fio_id, poznamka, created_at, autor, vopred) VALUES (?,?,?,?,?,?,?,?,?,?)",
@@ -609,7 +628,7 @@ export const Route = createFileRoute("/api/platby")({
             chybaPravidla = `Platba je zapísaná, ale pravidlo platiteľa sa neuložilo: ${textChyby(e)}`;
             await audit(DB, { action: "platba-pravidlo-chyba", predmet: vzor, neu: chybaPravidla, actor: kto });
           }
-          await audit(DB, { action: "platba-priradena", predmet: klient, neu: `${r.amount_czk} Kč · ${r.date.slice(0, 10)}${stav === "obnovena" ? " (obnovená zrušená platba)" : ""}`, actor: kto });
+          await audit(DB, { action: "platba-priradena", predmet: klient, neu: `${r.amount_czk} Kč · ${r.date.slice(0, 10)}${stav === "obnovena" ? " (obnovená zrušená platba)" : stav === "spojena" ? " (spojená s ručne zapísanou platbou)" : ""}`, actor: kto });
 
           /**
            * BALÍČEK VZNIKÁ Z PENAZÍ, NIE ZO ZÁMERU.
@@ -699,7 +718,7 @@ export const Route = createFileRoute("/api/platby")({
                 poznamka: (r.counterparty || "").slice(0, 200), kto, vopred: await jeVopred(DB, klient),
               });
               if (!v.ok) { chyby.push(`${oznacenie}: ${v.error}`); continue; }
-              zapisane.push(`${oznacenie} → ${klient}${v.stav === "uz-bola" ? " (už bolo)" : ""}`);
+              zapisane.push(`${oznacenie} → ${klient}${v.stav === "uz-bola" ? " (už bolo)" : v.stav === "spojena" ? " (spojené s ručným zápisom)" : ""}`);
               hotovo++;
               try {
                 const zFaktury = await fakturaVPlatbe(DB, r);

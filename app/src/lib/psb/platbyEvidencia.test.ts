@@ -594,3 +594,30 @@ describe("faktúra je väzba — návrh z čísla faktúry", () => {
     expect(n.faktura?.istota).toBe("jedna");
   });
 });
+
+describe("ručne zapísaná platba a pohyb v banke (Heinrich cez Terezku, 30. 11. 2026)", () => {
+  const pohyb: FioRiadok = { id: "f1", date: "2026-11-29", amount_czk: 7790, counterparty: "Terézia Zaťková", note: "Platba Jaroslav Heinrich · Terézia Zaťková", typ: "Okamžitá příchozí platba" };
+  const rucna: Platba = { id: "p1", klient: "Jarek Heinrich", datum: "2026-11-29", sumaCzk: 7790, sposob: "prevod", fioId: null, zruseneAt: null };
+  const mena = ["Jarek Heinrich", "Jitka Heinrichova", "Terézia Zaťková"];
+
+  it("navrhne spojenie s ručnou platbou, nie výber z dvoch Heinrichov", () => {
+    const [n] = nepriradene([pohyb], [rucna], {}, new Set(), mena);
+    expect(n.kandidati).toEqual(["Jarek Heinrich"]);
+    expect(n.zdrojNavrhu).toBe("rucne");
+    expect(n.poznamka).toContain("29. 11.");
+  });
+  it("iná suma, hotovosť alebo už spojená platba návrh nedá", () => {
+    for (const p of [{ ...rucna, sumaCzk: 6990 }, { ...rucna, sposob: "hotovost" }, { ...rucna, fioId: "x" }, { ...rucna, datum: "2026-11-10" }]) {
+      expect(nepriradene([pohyb], [p], {}, new Set(), mena)[0]?.zdrojNavrhu).not.toBe("rucne");
+    }
+  });
+  it("bez mena klienta v texte sa nespája", () => {
+    const iny = { ...pohyb, counterparty: "Jan Novák", note: "Prosapiens 6h · Jan Novák" };
+    expect(nepriradene([iny], [rucna], {}, new Set(), mena)[0]?.zdrojNavrhu).not.toBe("rucne");
+  });
+  it("jedna ručná platba vysvetlí len jeden pohyb", () => {
+    const druhy = { ...pohyb, id: "f2" };
+    const out = nepriradene([pohyb, druhy], [rucna], {}, new Set(), mena);
+    expect(out.filter((x) => x.zdrojNavrhu === "rucne")).toHaveLength(1);
+  });
+});
