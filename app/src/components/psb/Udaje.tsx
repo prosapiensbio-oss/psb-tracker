@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 
 import { OKNA_HODIN } from "../../lib/psb/mailOkno";
+import { ExportVsetko } from "./ExportVsetko";
 import { fmtDMY } from "../../lib/psb/format";
 import { jeBankovyVypis } from "../../lib/psb/fio";
 import { chybaOdosielatela } from "../../lib/psb/sms";
@@ -84,6 +85,8 @@ export function Udaje({ data, actions, chat, prekazky, kroky, podklady, onNaviga
           ? <button onClick={() => onNavigate("workspace", "uzavierka")} style={{ background: "none", border: "none", padding: 0, color: C.accentLight, cursor: "pointer", fontFamily: "inherit", fontSize: 12, textDecoration: "underline" }}>Workspace → Uzávierka mesiaca</button>
           : "Workspace → Uzávierka mesiaca"}.
       </div>
+      {/* Všetko naraz pre AI (Jerry, 30. 11. 2026) — prvé, čo na Uploade vidno. */}
+      <ExportVsetko />
       <UploadCard data={data} actions={actions} chat={chat} />
 
       {/* Akcia dokladov k bitcoinu patrí k nákladom — Workspace → Kontrola peňazí

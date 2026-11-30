@@ -100,7 +100,7 @@ povedz, z čoho vzniká.`,
   },
   jarvis: {
     nadpis: "Mesačná kontrola — JARVIS & DÁTA",
-    telo: `1. SCHEMA_DB v src/routes/api/chat.ts je RUČNÁ kópia schémy. Porovnaj ju
+    telo: `1. SCHEMA_DB v src/lib/psb/schemaDb.ts je RUČNÁ kópia schémy. Porovnaj ju
    so skutočnosťou (pragma_table_info tabuľka po tabuľke) — obzvlášť stĺpce
    pridané od poslednej kontroly. Chýbajúci stĺpec = Jarvis o dátach nevie.
 2. Polož mu tri otázky s odpoveďou známou z obrazovky (tržby mesiaca,

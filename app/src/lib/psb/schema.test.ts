@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from "node:fs";
 /**
  * Schéma, ktorú dostáva Jarvis, proti skutočnej databáze.
  *
- * `SCHEMA_DB` v chat.ts je RUČNE PÍSANÁ KÓPIA — Jarvis má SQL prístup, ale
+ * `SCHEMA_DB` v schemaDb.ts (číta ju chat.ts aj export) je RUČNE PÍSANÁ KÓPIA — Jarvis má SQL prístup, ale
  * nevie sa spýtať na to, o čom nevie. Keď v nej stĺpec chýba, odpovie
  * „nevidím", hoci dáta sú (stalo sa pri preco_neprisiel aj web_stranky).
  * A keď v nej stĺpec je, ale v databáze nie, jeho dopyt spadne.
@@ -69,7 +69,7 @@ function stlpceZMigracii(): Record<string, Set<string>> {
 
 /** Čo je napísané Jarvisovi: „tabulka(stlpec, stlpec, …)". */
 function stlpceZoSchemy(): Record<string, string[]> {
-  const chat = readFileSync(`${KOREN}src/routes/api/chat.ts`, "utf8");
+  const chat = readFileSync(`${KOREN}src/lib/psb/schemaDb.ts`, "utf8");
   const i = chat.indexOf("const SCHEMA_DB");
   const schema = chat.slice(i, chat.indexOf("`;", i));
   const out: Record<string, string[]> = {};
@@ -136,7 +136,7 @@ describe("SCHEMA_DB pre Jarvisa", () => {
       "napad_obrazky", "push_odbery", "push_poslane",
       "platba_mapovanie", "platba_nie_klient", "login_pokusy",
     ]);
-    const chat = readFileSync(`${KOREN}src/routes/api/chat.ts`, "utf8");
+    const chat = readFileSync(`${KOREN}src/lib/psb/schemaDb.ts`, "utf8");
     const i = chat.indexOf("const SCHEMA_DB");
     const text = chat.slice(i, chat.indexOf("`;", i));
     const chybaju = Object.keys(MIGRACIE)

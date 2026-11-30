@@ -104,7 +104,7 @@ len ukázať.** Pred novou funkciou okolo obsahu sa spýtaj, koho je.
   klienta druhýkrát. **Nová tabuľka s menom klienta = riadok v `premenuj.ts`
   aj v `client-delete.ts`** (21. 10. 2026 v nich chýbalo 17 tabuliek: faktúry,
   odkazy, anamnézy, fotky… — po premenovaní by klientovi zhasol odkaz `/v/`).
-- **Schéma, ktorú Jarvis dostáva** (`SCHEMA_DB` v `chat.ts`), je samostatná
+- **Schéma, ktorú Jarvis dostáva** (`SCHEMA_DB` v `lib/psb/schemaDb.ts`, od 30. 11. 2026 ju číta aj export „Všetko naraz“), je samostatná
   kópia. Nový stĺpec do nej treba dopísať ručne — Jarvis má SQL prístup, ale
   nevie sa spýtať na to, o čom nevie. To bol 14. 8. celý dôvod, prečo o dôvodoch
   strát nevedel, hoci boli v databáze.

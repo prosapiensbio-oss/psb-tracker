@@ -88,6 +88,7 @@ import { Route as ApiGoogleRouteImport } from './routes/api/google'
 import { Route as ApiFotkyRouteImport } from './routes/api/fotky'
 import { Route as ApiFioRouteImport } from './routes/api/fio'
 import { Route as ApiFakturyRouteImport } from './routes/api/faktury'
+import { Route as ApiExportAiRouteImport } from './routes/api/export-ai'
 import { Route as ApiExportRouteImport } from './routes/api/export'
 import { Route as ApiEmailRouteImport } from './routes/api/email'
 import { Route as ApiEditorSnimkyRouteImport } from './routes/api/editor-snimky'
@@ -506,6 +507,11 @@ const ApiFakturyRoute = ApiFakturyRouteImport.update({
   path: '/api/faktury',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiExportAiRoute = ApiExportAiRouteImport.update({
+  id: '/api/export-ai',
+  path: '/api/export-ai',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiExportRoute = ApiExportRouteImport.update({
   id: '/api/export',
   path: '/api/export',
@@ -640,6 +646,7 @@ export interface FileRoutesByFullPath {
   '/api/editor-snimky': typeof ApiEditorSnimkyRoute
   '/api/email': typeof ApiEmailRoute
   '/api/export': typeof ApiExportRoute
+  '/api/export-ai': typeof ApiExportAiRoute
   '/api/faktury': typeof ApiFakturyRoute
   '/api/fio': typeof ApiFioRoute
   '/api/fotky': typeof ApiFotkyRoute
@@ -743,6 +750,7 @@ export interface FileRoutesByTo {
   '/api/editor-snimky': typeof ApiEditorSnimkyRoute
   '/api/email': typeof ApiEmailRoute
   '/api/export': typeof ApiExportRoute
+  '/api/export-ai': typeof ApiExportAiRoute
   '/api/faktury': typeof ApiFakturyRoute
   '/api/fio': typeof ApiFioRoute
   '/api/fotky': typeof ApiFotkyRoute
@@ -847,6 +855,7 @@ export interface FileRoutesById {
   '/api/editor-snimky': typeof ApiEditorSnimkyRoute
   '/api/email': typeof ApiEmailRoute
   '/api/export': typeof ApiExportRoute
+  '/api/export-ai': typeof ApiExportAiRoute
   '/api/faktury': typeof ApiFakturyRoute
   '/api/fio': typeof ApiFioRoute
   '/api/fotky': typeof ApiFotkyRoute
@@ -952,6 +961,7 @@ export interface FileRouteTypes {
     | '/api/editor-snimky'
     | '/api/email'
     | '/api/export'
+    | '/api/export-ai'
     | '/api/faktury'
     | '/api/fio'
     | '/api/fotky'
@@ -1055,6 +1065,7 @@ export interface FileRouteTypes {
     | '/api/editor-snimky'
     | '/api/email'
     | '/api/export'
+    | '/api/export-ai'
     | '/api/faktury'
     | '/api/fio'
     | '/api/fotky'
@@ -1158,6 +1169,7 @@ export interface FileRouteTypes {
     | '/api/editor-snimky'
     | '/api/email'
     | '/api/export'
+    | '/api/export-ai'
     | '/api/faktury'
     | '/api/fio'
     | '/api/fotky'
@@ -1262,6 +1274,7 @@ export interface RootRouteChildren {
   ApiEditorSnimkyRoute: typeof ApiEditorSnimkyRoute
   ApiEmailRoute: typeof ApiEmailRoute
   ApiExportRoute: typeof ApiExportRoute
+  ApiExportAiRoute: typeof ApiExportAiRoute
   ApiFakturyRoute: typeof ApiFakturyRoute
   ApiFioRoute: typeof ApiFioRoute
   ApiFotkyRoute: typeof ApiFotkyRoute
@@ -1897,6 +1910,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiFakturyRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/export-ai': {
+      id: '/api/export-ai'
+      path: '/api/export-ai'
+      fullPath: '/api/export-ai'
+      preLoaderRoute: typeof ApiExportAiRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/export': {
       id: '/api/export'
       path: '/api/export'
@@ -2088,6 +2108,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiEditorSnimkyRoute: ApiEditorSnimkyRoute,
   ApiEmailRoute: ApiEmailRoute,
   ApiExportRoute: ApiExportRoute,
+  ApiExportAiRoute: ApiExportAiRoute,
   ApiFakturyRoute: ApiFakturyRoute,
   ApiFioRoute: ApiFioRoute,
   ApiFotkyRoute: ApiFotkyRoute,
