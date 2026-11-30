@@ -53,7 +53,7 @@ const kontakty = () =>
     .then((j) => ({ udaje: (j?.udaje || []) as Kontakt[], dopyty: (j?.dopyty || []) as DopytKontakt[] }))
     .catch(() => ({ udaje: [] as Kontakt[], dopyty: [] as DopytKontakt[] }));
 
-export function SmsKlientovi({ meno, zostatok = 0, trener = "", predvolenyText, platba, faktura, datum, odvodene = false, sMailom = false, dnesnyTrening = false, maly = false, vlozene = false, onOdoslane, cisloNovehoCloveka, druhAuditu, nahladOdkazu }: {
+export function SmsKlientovi({ meno, zostatok = 0, trener = "", predvolenyText, platba, faktura, datum, odvodene = false, sMailom = false, dnesnyTrening = false, maly = false, vlozene = false, onOdoslane, cisloNovehoCloveka, druhAuditu, nahladOdkazu, nazovTlacidla }: {
   meno: string;
   /** Koľko hodín zostáva; 0 alebo menej = balíček došiel. */
   zostatok?: number;
@@ -111,6 +111,8 @@ export function SmsKlientovi({ meno, zostatok = 0, trener = "", predvolenyText, 
    * odkaz /v/ nepýta a výber rozsahu balíčkov sa nekreslí.
    */
   nahladOdkazu?: string;
+  /** Nápis tlačidla namiesto holého „SMS“ (stále tlačidlo v profile, 30. 11. 2026). */
+  nazovTlacidla?: string;
 }) {
   const [otvorene, setOtvorene] = useState(vlozene);
   const [telefon, setTelefon] = useState<string | null>(null);
@@ -417,7 +419,7 @@ export function SmsKlientovi({ meno, zostatok = 0, trener = "", predvolenyText, 
         title={`Poslať SMS — ${meno}`}
         style={{ ...tlacidlo, flexShrink: 0, border: `1px solid ${C.border}`, background: "transparent", color: C.textMuted }}
       >
-        SMS
+        {nazovTlacidla || "SMS"}
       </button>
     );
   }

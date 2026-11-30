@@ -1252,6 +1252,21 @@ export function KlientStol({ clients, mena, data, kalUdalosti, btcSats, btc, onO
             </div>
           )}
 
+          {/* PREHĽAD TRÉNINGOV KEDYKOĽVEK (Jerry, 30. 11. 2026: „aby to tam
+              bolo defaultne vždy, aby som to mohol poslať kedykoľvek"). Ostatné
+              SMS tlačidlá v profile sa kreslia len pri dlhu alebo balíčku; toto
+              stojí vždy. Je to tá istá správa a ten istý odkaz /v/ — QR v nej
+              sľúbi, len keď ho stránka naozaj nakreslí (rozhoduje server). */}
+          <div style={{ marginTop: 8 }}>
+            <SmsKlientovi
+              meno={meno}
+              zostatok={c?.packageRemaining ?? 0}
+              trener={c?.primaryTrainer || ""}
+              odvodene={!!c?.packageOdvodeny}
+              nazovTlacidla="📨 SMS · prehľad tréningov"
+              maly
+            />
+          </div>
 
         </div>
 
