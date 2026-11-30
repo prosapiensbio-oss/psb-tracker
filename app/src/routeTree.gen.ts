@@ -52,6 +52,7 @@ import { Route as ApiPonukyRouteImport } from './routes/api/ponuky'
 import { Route as ApiPlatbyRouteImport } from './routes/api/platby'
 import { Route as ApiPlanyRouteImport } from './routes/api/plany'
 import { Route as ApiPeriodsRouteImport } from './routes/api/periods'
+import { Route as ApiPeniazePoradcaRouteImport } from './routes/api/peniaze-poradca'
 import { Route as ApiPeniazeManazerRouteImport } from './routes/api/peniaze-manazer'
 import { Route as ApiPeniazeBlocekRouteImport } from './routes/api/peniaze-blocek'
 import { Route as ApiPdfImportRouteImport } from './routes/api/pdf-import'
@@ -325,6 +326,11 @@ const ApiPlanyRoute = ApiPlanyRouteImport.update({
 const ApiPeriodsRoute = ApiPeriodsRouteImport.update({
   id: '/api/periods',
   path: '/api/periods',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPeniazePoradcaRoute = ApiPeniazePoradcaRouteImport.update({
+  id: '/api/peniaze-poradca',
+  path: '/api/peniaze-poradca',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiPeniazeManazerRoute = ApiPeniazeManazerRouteImport.update({
@@ -683,6 +689,7 @@ export interface FileRoutesByFullPath {
   '/api/pdf-import': typeof ApiPdfImportRoute
   '/api/peniaze-blocek': typeof ApiPeniazeBlocekRoute
   '/api/peniaze-manazer': typeof ApiPeniazeManazerRoute
+  '/api/peniaze-poradca': typeof ApiPeniazePoradcaRoute
   '/api/periods': typeof ApiPeriodsRoute
   '/api/plany': typeof ApiPlanyRoute
   '/api/platby': typeof ApiPlatbyRoute
@@ -787,6 +794,7 @@ export interface FileRoutesByTo {
   '/api/pdf-import': typeof ApiPdfImportRoute
   '/api/peniaze-blocek': typeof ApiPeniazeBlocekRoute
   '/api/peniaze-manazer': typeof ApiPeniazeManazerRoute
+  '/api/peniaze-poradca': typeof ApiPeniazePoradcaRoute
   '/api/periods': typeof ApiPeriodsRoute
   '/api/plany': typeof ApiPlanyRoute
   '/api/platby': typeof ApiPlatbyRoute
@@ -892,6 +900,7 @@ export interface FileRoutesById {
   '/api/pdf-import': typeof ApiPdfImportRoute
   '/api/peniaze-blocek': typeof ApiPeniazeBlocekRoute
   '/api/peniaze-manazer': typeof ApiPeniazeManazerRoute
+  '/api/peniaze-poradca': typeof ApiPeniazePoradcaRoute
   '/api/periods': typeof ApiPeriodsRoute
   '/api/plany': typeof ApiPlanyRoute
   '/api/platby': typeof ApiPlatbyRoute
@@ -998,6 +1007,7 @@ export interface FileRouteTypes {
     | '/api/pdf-import'
     | '/api/peniaze-blocek'
     | '/api/peniaze-manazer'
+    | '/api/peniaze-poradca'
     | '/api/periods'
     | '/api/plany'
     | '/api/platby'
@@ -1102,6 +1112,7 @@ export interface FileRouteTypes {
     | '/api/pdf-import'
     | '/api/peniaze-blocek'
     | '/api/peniaze-manazer'
+    | '/api/peniaze-poradca'
     | '/api/periods'
     | '/api/plany'
     | '/api/platby'
@@ -1206,6 +1217,7 @@ export interface FileRouteTypes {
     | '/api/pdf-import'
     | '/api/peniaze-blocek'
     | '/api/peniaze-manazer'
+    | '/api/peniaze-poradca'
     | '/api/periods'
     | '/api/plany'
     | '/api/platby'
@@ -1311,6 +1323,7 @@ export interface RootRouteChildren {
   ApiPdfImportRoute: typeof ApiPdfImportRoute
   ApiPeniazeBlocekRoute: typeof ApiPeniazeBlocekRoute
   ApiPeniazeManazerRoute: typeof ApiPeniazeManazerRoute
+  ApiPeniazePoradcaRoute: typeof ApiPeniazePoradcaRoute
   ApiPeriodsRoute: typeof ApiPeriodsRoute
   ApiPlanyRoute: typeof ApiPlanyRoute
   ApiPlatbyRoute: typeof ApiPlatbyRoute
@@ -1656,6 +1669,13 @@ declare module '@tanstack/react-router' {
       path: '/api/periods'
       fullPath: '/api/periods'
       preLoaderRoute: typeof ApiPeriodsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/peniaze-poradca': {
+      id: '/api/peniaze-poradca'
+      path: '/api/peniaze-poradca'
+      fullPath: '/api/peniaze-poradca'
+      preLoaderRoute: typeof ApiPeniazePoradcaRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/peniaze-manazer': {
@@ -2145,6 +2165,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPdfImportRoute: ApiPdfImportRoute,
   ApiPeniazeBlocekRoute: ApiPeniazeBlocekRoute,
   ApiPeniazeManazerRoute: ApiPeniazeManazerRoute,
+  ApiPeniazePoradcaRoute: ApiPeniazePoradcaRoute,
   ApiPeriodsRoute: ApiPeriodsRoute,
   ApiPlanyRoute: ApiPlanyRoute,
   ApiPlatbyRoute: ApiPlatbyRoute,
