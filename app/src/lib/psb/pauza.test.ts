@@ -45,8 +45,8 @@ describe("ručná pauza padne, keď klient príde", () => {
     expect(c.pauseUntil).toBeUndefined();
   });
 
-  it("ručný „Neaktívny“ tréning NEPREBIJE — to je rozhodnutie o konci vzťahu", () => {
-    const c = deriveClients(data("Neaktívny", "2026-08-04T00:00:00Z", ["2026-09-16"])).Anetka;
+  it("Neaktívny bez dátumu zápisu sa neruší — nie je odkiaľ merať", () => {
+    const c = deriveClients(data("Neaktívny", "", ["2026-09-16"])).Anetka;
     expect(c.status).toBe("Neaktívny");
   });
 
@@ -59,5 +59,28 @@ describe("ručná pauza padne, keď klient príde", () => {
     // Inak by obrazovky tvrdili „nastavené rukou", hoci appka rozhoduje sama.
     const c = deriveClients(data("Pauza", "2026-08-04T00:00:00Z", ["2026-09-16"])).Anetka;
     expect(c.statusOverride).toBe(false);
+  });
+});
+
+describe("ručný Neaktívny padne tréningom BEZ HODÍN (Radek Baláž, Martin Vaško — 30. 11. 2026)", () => {
+  const posun = (d: number) => new Date(Date.now() + d * 86400000).toISOString().slice(0, 10);
+  const sKokpitom = (status: string, zapisane: string, dni: string[], balicky: unknown[]) =>
+    ({ ...data(status, `${zapisane}T08:00:00Z`, dni), balickyKokpit: balicky }) as unknown as PSBData;
+
+  it("vrátil sa bez balíčka → znova aktívny (Radek)", () => {
+    const c = deriveClients(sKokpitom("Neaktívny", posun(-20), [posun(-7)], []), { bezZalohyPtmindera: true }).Anetka;
+    expect(c.status).not.toBe("Neaktívny");
+    expect(c.neaktivnyZrusenyTreningom).toBe(true);
+    expect(c.statusOverride).toBe(false);
+  });
+  it("tréning kryjú hodiny doplnenia → ostáva Neaktívny (Vaško končí a dočerpáva)", () => {
+    const doplnenie = { klient: "Anetka", nazov: "Doplnenie členstva", hodiny: 2, platnostOd: posun(-6), platnostDo: posun(30) };
+    const c = deriveClients(sKokpitom("Neaktívny", posun(-5), [posun(-1)], [doplnenie]), { bezZalohyPtmindera: true }).Anetka;
+    expect(c.status).toBe("Neaktívny");
+    expect(c.neaktivnyZrusenyTreningom).toBeFalsy();
+  });
+  it("bez tréningu po zápise ostáva Neaktívny", () => {
+    const c = deriveClients(sKokpitom("Neaktívny", posun(-5), [posun(-9)], []), { bezZalohyPtmindera: true }).Anetka;
+    expect(c.status).toBe("Neaktívny");
   });
 });

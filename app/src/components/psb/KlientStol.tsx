@@ -1222,9 +1222,13 @@ export function KlientStol({ clients, mena, data, kalUdalosti, btcSats, btc, onO
               Ručná pauza padla — odvtedy prebehol tréning. Appka stav počíta znova sama.
             </div>
           )}
-          {/* „Neaktívny" tréning neprebíja: je to rozhodnutie o konci vzťahu,
-              nie tvrdenie o budúcom týždni. Preto sa appka spýta. */}
-          {zabudnutaPauza > 0 && !c?.pauzaZrusenaTreningom && (
+          {c?.neaktivnyZrusenyTreningom && (
+            <div style={{ fontSize: 11, color: C.textDim, marginTop: 6, lineHeight: 1.5 }}>
+              Bol ručne Neaktívny — odvtedy prebehol tréning, tak je znova aktívny. Appka stav počíta sama.
+            </div>
+          )}
+          {/* Iný ručný stav sa tréningom nemení — appka sa len spýta. */}
+          {zabudnutaPauza > 0 && !c?.pauzaZrusenaTreningom && !c?.neaktivnyZrusenyTreningom && (
             <div style={{ fontSize: 11, color: C.orange, marginTop: 6, lineHeight: 1.5 }}>
               Ručne nastavené „{c?.status}", ale odvtedy {zabudnutaPauza} {zabudnutaPauza === 1 ? "tréning" : zabudnutaPauza < 5 ? "tréningy" : "tréningov"}. Platí to ešte?
             </div>

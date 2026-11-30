@@ -143,6 +143,8 @@ export type ClientAgg = {
    * povedať — inak sa človek diví, prečo mu tam pauza, ktorú zapísal, nie je.
    */
   pauzaZrusenaTreningom?: boolean;
+  /** Ručný „Neaktívny“ padol, lebo odvtedy prebehol tréning (30. 11. 2026). */
+  neaktivnyZrusenyTreningom?: boolean;
   pauseUntil?: string; // ISO date — when a "Pauza" is meant to end (from status override "Pauza|YYYY-MM-DD")
   specialRate: boolean;
   specialRateNote: string;
@@ -319,6 +321,7 @@ function prazdnyKlient(meno: string, den: string): ClientAgg {
   status: "Neaktívny",
   statusOverride: false,
   pauzaZrusenaTreningom: false,
+  neaktivnyZrusenyTreningom: false,
   specialRate: false,
   specialRateNote: "",
   trainerNote: "",
@@ -537,9 +540,15 @@ export function deriveClients(
      *     tréning počas nej je výnimka a pauzu nechá bežať,
      *   • holá „Pauza" — ruší ju ktorýkoľvek tréning po dni, keď sa zapísala.
      *
-     * Ruší sa len PAUZA. „Neaktívny" nastavený rukou je rozhodnutie o tom,
-     * že vzťah skončil, a to jeden tréning neprebíja — takého klienta appka
-     * ponúkne v karte, nech sa človek rozhodne sám.
+     * NEAKTÍVNY TIEŽ (Jerry, 30. 11. 2026). Do vtedy ho tréning neprebíjal
+     * („rozhodnutie o konci vzťahu“). Radek Baláž sa vrátil 23. 11., stál
+     * ďalej ako Neaktívny, a preto mu nevznikol ani balíček z prvého
+     * tréningu (`navrhyNovychBalickov` Neaktívnych preskakuje). Jerry:
+     * „ak je neaktívny, ale vidíme, že urobil tréning, tak ho znovu
+     * aktivovať.“ Rozhoduje sa až pri hodinách nižšie (`neaktivnyPadol`):
+     * ruší ho len tréning, ktorý NEKRYJÚ hodiny. Martin Vaško dostal
+     * Neaktívny 25. 11. zámerne — končí a dočerpáva 2 h doplnenia; tie
+     * tréningy ho nesmú vrátiť, inak mu automat založí nový mesiac s dlhom.
      */
     const rawStatus = ov?.status || null;
     if (rawStatus && rawStatus.startsWith("Pauza")) {
@@ -559,7 +568,7 @@ export function deriveClients(
       c.status = rawStatus || c.statusAuto;
       c.pauseUntil = undefined;
     }
-    c.statusOverride = !!ov?.status && !c.pauzaZrusenaTreningom;
+    c.statusOverride = !!ov?.status && !c.pauzaZrusenaTreningom && !c.neaktivnyZrusenyTreningom;
     c.specialRate = !!ov?.specialRate;
     c.specialRateNote = ov?.specialRateNote || "";
     c.trainerNote = ov?.trainerNote || "";
@@ -791,6 +800,23 @@ export function deriveClients(
         c.treningyBezBalicka = treningyBezBalicka(data.balickyKokpit, c.name, c.sessions.map((x) => ({ client: c.name, date: x.date, duration: x.duration })), KOKPIT_OD, dnesPack, zdarmaDni);
       } else if (c.packageTotal > 0) {
         c.packageOdkial = `z archívu — v Kokpite nie je aktívny balíček${c.packageOdkial ? ` (${c.packageOdkial})` : ""}`;
+      }
+    }
+
+    /**
+     * NEAKTÍVNY PADNE TRÉNINGOM BEZ HODÍN (30. 11. 2026) — viď komentár pri
+     * stave. Tréning po dni zápisu, ktorý nekryje žiadny balíček (mínus
+     * v Kokpite alebo tréning bez balíčka), znamená, že sa klient vrátil.
+     * Keď by appka sama počítala Neaktívny, je Aktívny — práve prišiel.
+     */
+    if (rawStatus === "Neaktívny") {
+      const odKedy = (ov?.updatedAt || "").slice(0, 10);
+      const nekryty = !!odKedy && c.sessions.some((x) => x.date.slice(0, 10) > odKedy)
+        && (c.packageRemaining < 0 || (c.treningyBezBalicka || []).some((d) => String(d).slice(0, 10) > odKedy));
+      if (nekryty) {
+        c.status = c.statusAuto === "Neaktívny" ? "Aktívny" : c.statusAuto;
+        c.neaktivnyZrusenyTreningom = true;
+        c.statusOverride = false;
       }
     }
 
