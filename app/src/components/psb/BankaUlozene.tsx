@@ -561,7 +561,7 @@ export function BankaUlozene({ focus, pohybSplits, onSplit, uzavierka: uzavierka
                             )}
                             {alzaBezFaktury && (onNahratFaktury
                               ? <button onClick={onNahratFaktury} style={{ display: "block", background: "none", border: "none", padding: 0, marginBottom: 3, color: C.orange, cursor: "pointer", fontSize: 11.5, textAlign: "left" }}>chýba faktúra → nahrať</button>
-                              : <div style={{ fontSize: 11.5, color: C.orange, marginBottom: 3 }}>chýba faktúra (Upload → Faktúry z Alzy)</div>)}
+                              : <div style={{ fontSize: 11.5, color: C.orange, marginBottom: 3 }}>chýba faktúra (Workspace → Kontrola peňazí → Faktúry z Alzy)</div>)}
                             {!fakt && <VyberKategorie
                               hodnota={p.kategoria}
                               pocetOznacenych={oznacene.has(p.kluc) ? oznacene.size : 0}

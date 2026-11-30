@@ -53,7 +53,7 @@ export function Konkurenti() {
         {hlaska && <div style={{ fontSize: 12.5, color: C.orange, marginTop: 8, lineHeight: 1.5 }}>{hlaska}</div>}
       </Card>
 
-      {nacitane && !d && !chyba && <Empty>Zatiaľ nič nenačítané. Stlač Načítať; treba na to API kľúč v Upload → Napojenia.</Empty>}
+      {nacitane && !d && !chyba && <Empty>Zatiaľ nič nenačítané. Stlač Načítať; treba na to API kľúč v Nastaveniach → Napojenia.</Empty>}
       {d && d.ucty.length === 0 && <Empty>V Metricoole nie je pridaný žiadny konkurent.</Empty>}
 
       {d && d.ucty.length > 0 && (

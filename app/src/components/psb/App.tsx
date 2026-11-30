@@ -262,10 +262,13 @@ const TABS = [
   // ostávajú — zápis balíčkov, kniha platieb, dávky, firmy klientov). `id`
   // ostáva „prechod", visia naň adresy a odkazy.
   { id: "prechod", label: "Evidencia", icon: "prechod" },
-  // Upload = nahrať exporty a zavrieť mesiac. `id` zostáva „udaje", lebo naň
-  // visia adresy (#udaje), ciele rituálov aj Jarvisove odkazy — nápis je vec
-  // pre človeka, id je vec pre kód.
-  { id: "udaje", label: "Upload", icon: "upload" },
+  // Nastavenia (od 30. 11. 2026, predtým „Upload"). Jerry: „záložka Upload…
+  // môžeme premenovať na Nastavenia a ak existuje ešte niečo, čo sa dá
+  // v Kokpite nastaviť, zaradil by som to tam." Ručné nahrávanie CSV sa od
+  // konca PTmindera nepoužíva (posledné 21. 10.), ostalo dole ako záloha.
+  // `id` zostáva „udaje", lebo naň visia adresy (#udaje), ciele rituálov aj
+  // Jarvisove odkazy — nápis je vec pre človeka, id je vec pre kód.
+  { id: "udaje", label: "Nastavenia", icon: "settings" },
   // Jarvis ako záložka, nie ako panel v rohu.
   //
   // Panel v pravom dolnom rohu je dobrý na jednu otázku medzi prácou. Na

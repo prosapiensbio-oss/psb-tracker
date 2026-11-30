@@ -2,6 +2,9 @@ import { useEffect, useRef, useState, useCallback } from "react";
 
 import { OKNA_HODIN } from "../../lib/psb/mailOkno";
 import { ExportVsetko } from "./ExportVsetko";
+import { KalendareNastavenie } from "./Kalendar";
+import { MailerNastavenie } from "./MailerKroky";
+import { PodpisNastavenie } from "./EmailKarta";
 import { fmtDMY } from "../../lib/psb/format";
 import { jeBankovyVypis } from "../../lib/psb/fio";
 import { chybaOdosielatela } from "../../lib/psb/sms";
@@ -74,41 +77,21 @@ const MARKETING_ZDROJE: { druh: string; label: string; path: string }[] = [
 export function Udaje({ data, actions, chat, prekazky, kroky, podklady, onNavigate, btc, pohybSplits, nastavPohybSplit }: { data: PSBData; actions: Actions; chat?: AssistantChat; prekazky?: (mesiac: string) => string[]; kroky?: (mesiac: string) => KrokUzavierky[]; podklady?: (mesiac: string) => string; onNavigate?: (tab: string, sub?: string, focus?: NavFocus) => void; btc?: { platby: BtcNakup[]; faktury: { cislo: string; datum: string; celkom: number; dodavatel: string; obsadena?: boolean }[]; parovanie: Record<string, string[]>; onSparuj: (id: number, f: string[]) => void }; pohybSplits?: PohybSplits; nastavPohybSplit?: (kluc: string, casti: SplitCiast[]) => void }) {
   return (
     <>
-      {/* Uzávierka, pohyby z banky a zošit sa od 5. 10. 2026 robia vo
-          Workspace (karta Uzávierka mesiaca) — Jerry: „aby to nebolo na dvoch
-          miestach". Pohyby z banky ostávajú na čítanie aj vo Firma → Peniaze.
-          Tu ostáva nahrávanie súborov, ktoré inde miesto nemajú (iDoklad,
-          Alza, Klienti, cenník, GSC…), a nastavenia. */}
+      {/* NASTAVENIA (od 30. 11. 2026, predtým Upload). Jerry: „záložka Upload…
+          môžeme premenovať na Nastavenia a ak existuje ešte niečo, čo sa dá
+          v Kokpite nastaviť, zaradil by som to tam." Sem patrí to, čo sa
+          nastaví raz; čo sa mení pri pohľade na čísla (KPI ciele, kategórie
+          P&L, výplaty), ostáva pri tých číslach. Ručné nahratie súboru je
+          dole a zbalené — od konca PTmindera (posledné 21. 10. 2026) sa
+          nepoužíva, je to záloha, keď vypadne napojenie. */}
       <div style={{ fontSize: 12, color: C.textMuted, margin: "0 0 10px" }}>
         Pohyby z banky a zošit sú vo Workspace → Kontrola peňazí, mesačná uzávierka vo{" "}
         {onNavigate
           ? <button onClick={() => onNavigate("workspace", "uzavierka")} style={{ background: "none", border: "none", padding: 0, color: C.accentLight, cursor: "pointer", fontFamily: "inherit", fontSize: 12, textDecoration: "underline" }}>Workspace → Uzávierka mesiaca</button>
           : "Workspace → Uzávierka mesiaca"}.
       </div>
-      {/* Všetko naraz pre AI (Jerry, 30. 11. 2026) — prvé, čo na Uploade vidno. */}
       <ExportVsetko />
-      <UploadCard data={data} actions={actions} chat={chat} />
 
-      {/* Akcia dokladov k bitcoinu patrí k nákladom — Workspace → Kontrola peňazí
-          (1. 11. 2026, „Upload bez pohybov z banky"). Tu ostáva len počet a cesta. */}
-      {(() => {
-        const bezDokladu = (btc?.platby || []).filter((p) => !(btc?.parovanie[String(p.id)] || []).length).length;
-        return bezDokladu > 0 ? (
-          <div style={{ fontSize: 12, color: C.textMuted, margin: "0 0 10px" }}>
-            Platby bitcoinom bez dokladu: <b style={{ color: C.orange }}>{bezDokladu}</b>
-            {onNavigate && (
-              <>
-                {" · "}
-                <button onClick={() => onNavigate("workspace", "kontroly")} style={{ background: "none", border: "none", padding: 0, color: C.accentLight, cursor: "pointer", fontFamily: "inherit", fontSize: 12, textDecoration: "underline" }}>vybaviť v Kontrole peňazí</button>
-              </>
-            )}
-          </div>
-        ) : null;
-      })()}
-
-      {/* Napojenia až za uzávierkou (Jerry, 14. 8.): „upload CSV nech je iba
-          o CSV." Kľúč sa vkladá raz za rok, CSV sa nahráva každý týždeň —
-          a to, čo sa robí často, patrí vyššie. */}
       <Card>
         <H3>
           <Info
@@ -130,12 +113,17 @@ export function Udaje({ data, actions, chat, prekazky, kroky, podklady, onNaviga
         <NapojenieRychlost />
       </Card>
 
-      {/* Notifikácie na telefón sú tu, a nie v hlavičke, kde stáli prvý deň.
-          Jerry, 31. 8. 2026: „neviem, prečo by malo byť zapnúť notifikácie na
-          hlavnej obrazovke, kľudne to daj niekde do upload." Mal pravdu
-          dvakrát: je to nastavenie, ktoré sa spraví raz za zariadenie — a na
-          iPhone sa z toho v Safari stal trojriadkový návod, ktorý rozhádzal
-          celú hlavičku. */}
+      {/* Presunuté z Kalendára a Marketingu → Mail (30. 11. 2026) — nastavuje
+          sa to raz, nie pri každej práci. Strop a cieľ reklám ostali v
+          Workspace → Dozor reklám: Jerry ich tu mal za redundanciu, mení ich
+          pri pohľade na kampane. */}
+      <KalendareNastavenie />
+      <MailerNastavenie />
+      <Card>
+        <H3><Info label="Podpis v odpovediach z info@" text="Kto predvolene podpisuje odpoveď na mail vo Workspace → Email. Pamätá sa v tomto prehliadači; pri konkrétnej odpovedi sa dá prepnúť." /></H3>
+        <PodpisNastavenie />
+      </Card>
+
       <Card>
         <H3>
           <Info
@@ -146,8 +134,6 @@ export function Udaje({ data, actions, chat, prekazky, kroky, podklady, onNaviga
         <PushOdber />
       </Card>
 
-      {/* Kontá pred vzhľadom: kto sa prihlasuje, je prevádzková vec, farebná
-          schéma je vkus. */}
       <Card>
         <H3><KontaNadpis /></H3>
         <Konta />
@@ -160,9 +146,27 @@ export function Udaje({ data, actions, chat, prekazky, kroky, podklady, onNaviga
         <ThemeSwitch />
       </Card>
 
+      {/* Ručné nahratie súboru — záloha, keď vypadne napojenie (Metricool PDF,
+          iDoklad, anamnéza z Google Forms). UploadCard sa otvára klikom. */}
+      {(() => {
+        const bezDokladu = (btc?.platby || []).filter((p) => !(btc?.parovanie[String(p.id)] || []).length).length;
+        return bezDokladu > 0 ? (
+          <div style={{ fontSize: 12, color: C.textMuted, margin: "0 0 10px" }}>
+            Platby bitcoinom bez dokladu: <b style={{ color: C.orange }}>{bezDokladu}</b>
+            {onNavigate && (
+              <>
+                {" · "}
+                <button onClick={() => onNavigate("workspace", "kontroly")} style={{ background: "none", border: "none", padding: 0, color: C.accentLight, cursor: "pointer", fontFamily: "inherit", fontSize: 12, textDecoration: "underline" }}>vybaviť v Kontrole peňazí</button>
+              </>
+            )}
+          </div>
+        ) : null;
+      })()}
+      <UploadCard data={data} actions={actions} chat={chat} zbalene />
+
       <div style={{ marginTop: 12, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
         <div style={{ fontSize: 11, color: C.textDim }}>
-          {data.uploadLog[0] ? `Posledný upload: ${new Date(data.uploadLog[0].date).toLocaleString("cs-CZ")}` : "Zatiaľ žiadny upload"}
+          {data.uploadLog[0] ? `Posledné ručné nahratie: ${new Date(data.uploadLog[0].date).toLocaleString("cs-CZ")}` : "Zatiaľ žiadne ručné nahratie"}
         </div>
         {/* „Vymazať všetky dáta" je od 29. 10. 2026 preč (Jerry: „tlačidlo
             vymazať všetky dáta odstráň"). Zmazalo by aj archív z PTmindera —
@@ -204,8 +208,10 @@ function Verzia() {
   );
 }
 
-export function UploadCard({ data, actions, chat, bezBanky = false, zameranie, mesiacKroku }: {
+export function UploadCard({ data, actions, chat, bezBanky = false, zameranie, mesiacKroku, zbalene = false }: {
   data: PSBData; actions: Actions; chat?: AssistantChat;
+  /** V Nastaveniach je nahrávanie len záloha — zbalené pod jedným riadkom (30. 11. 2026). */
+  zbalene?: boolean;
   /**
    * Len jeden zdroj — krok uzávierky vo Workspace (Jerry, 5. 10. 2026:
    * „toto všetko nám nemusí byť napísané"). Namiesto celého zoznamu zdrojov
@@ -220,6 +226,7 @@ export function UploadCard({ data, actions, chat, bezBanky = false, zameranie, m
    */
   bezBanky?: boolean;
 }) {
+  const [rozbalene, setRozbalene] = useState(false);
   const [uploadResult, setUploadResult] = useState<IngestResult[] | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -428,11 +435,15 @@ export function UploadCard({ data, actions, chat, bezBanky = false, zameranie, m
       {/* Zóna na pretiahnutie je dôvod, prečo sa na túto obrazovku chodí —
           nesmie byť schovaná za rozbaľovaním. Zbalí sa až to, čo sa číta raz:
           návod a zoznam potrebných CSV. */}
-      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
-        <div style={{ ...S.h3, marginBottom: 0 }}>Upload CSV</div>
-
+      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: zbalene && !rozbalene ? 0 : 10 }}>
+        {zbalene ? (
+          <button onClick={() => setRozbalene((v) => !v)} aria-expanded={rozbalene}
+            style={{ ...S.h3, marginBottom: 0, background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: "inherit", textAlign: "left" }}>
+            {rozbalene ? "▾" : "▸"} Ručné nahratie súboru <span style={{ fontWeight: 500, fontSize: 12, color: C.textDim }}>— záloha, keď vypadne napojenie (Metricool PDF, iDoklad, anamnéza)</span>
+          </button>
+        ) : <div style={{ ...S.h3, marginBottom: 0 }}>Nahrať súbor</div>}
       </div>
-      <div>
+      <div style={{ display: zbalene && !rozbalene ? "none" : undefined }}>
       <div
         role="button"
         tabIndex={0}

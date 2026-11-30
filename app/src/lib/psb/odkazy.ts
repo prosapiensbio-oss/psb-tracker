@@ -67,7 +67,7 @@ export function mdOdkaz(x: string): { text: string; url: string; tucne: boolean 
  * zoznamu by potichu zabilo funkčné odkazy v registri aj v starých debatách.
  */
 export const CIELE = [
-  // dnešné záložky. „mesiac“ je Výsledky a „udaje“ je Upload — nápisy sa
+  // dnešné záložky. „mesiac“ je Výsledky a „udaje“ sú Nastavenia (do 30. 11. 2026 Upload) — nápisy sa
   // 29. 8. 2026 zmenili, id zámerne nie.
   "dashboard", "kalendar", "tracker", "vzas", "marketing", "mesiac", "udaje", "jarvis",
   // sekcie Klientov

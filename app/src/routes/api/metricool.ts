@@ -19,7 +19,7 @@ import { vzoryZOdpovede, zadanieVzorov } from "../../lib/psb/konkurenti";
 //   POST { akcia: "stav" }      → { pripojene, od }
 //   POST { akcia: "stiahni", mesiac } → príspevky, reels, stories + mesačné čísla IG
 //   POST { akcia: "odpoj" }
-// API (plán Advanced, kľúč vkladá Jerry v Upload → Napojenia):
+// API (plán Advanced, kľúč vkladá Jerry v Nastaveniach → Napojenia):
 //   POST { akcia: "api-stav" } → { ulozeny, od, kto }
 //   POST { akcia: "api-uloz", token } → uloží, len keď ho Metricool prijme
 //   POST { akcia: "api-prehlad" } → čo z API účet dáva, len počty

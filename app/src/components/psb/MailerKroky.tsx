@@ -332,6 +332,20 @@ function Kroky({ start, skupiny, nastavenie, onZmena, onZavri }: {
   );
 }
 
+/** Mailing v Nastaveniach (od 30. 11. 2026) — načíta si nastavenie sám. */
+export function MailerNastavenie() {
+  const [n, setN] = useState<Nastavenie | null>(null);
+  const [chyba, setChyba] = useState("");
+  const nacitaj = useCallback(async () => {
+    const j = (await fetch("/api/mailer-vydania", { credentials: "same-origin" }).then((r) => r.json()).catch(() => ({}))) as Partial<Prehlad> & { error?: string };
+    if (j.nastavenie) { setN(j.nastavenie); setChyba(""); } else setChyba(j.error || "Nastavenie mailingu sa nenačítalo.");
+  }, []);
+  useEffect(() => { void nacitaj(); }, [nacitaj]);
+  if (chyba) return <Card><div style={{ fontSize: 12, color: C.red }}>{chyba}</div></Card>;
+  if (!n) return <Card><div style={{ fontSize: 12, color: C.textDim }}>Načítavam mailing…</div></Card>;
+  return <NastavenieKarta n={n} onZmena={nacitaj} />;
+}
+
 function NastavenieKarta({ n, onZmena }: { n: Nastavenie; onZmena: () => void }) {
   const [otvorene, setOtvorene] = useState(!n.maKluc || !n.domena.overena);
   const [kluc, setKluc] = useState("");
@@ -350,7 +364,7 @@ function NastavenieKarta({ n, onZmena }: { n: Nastavenie; onZmena: () => void })
   );
   return (
     <Card>
-      <H3 onClick={() => setOtvorene(!otvorene)} style={{ cursor: "pointer" }}>Nastavenie odosielania {otvorene ? "▾" : "▸"}</H3>
+      <H3 onClick={() => setOtvorene(!otvorene)} style={{ cursor: "pointer" }}>Mailing — odosielanie (Resend) {otvorene ? "▾" : "▸"}</H3>
       {otvorene && (
         <>
           {riadok(n.maKluc, n.maKluc ? "Kľúč Resendu je uložený." : "Chýba kľúč Resendu.")}
@@ -544,7 +558,13 @@ export function MailerKroky() {
 
       <OdpovedeZoznam odpovede={p.odpovede} onZmena={nacitaj} />
 
-      <NastavenieKarta n={p.nastavenie} onZmena={nacitaj} />
+      {/* Nastavenie odosielania je od 30. 11. 2026 v Nastaveniach. Tu ostáva
+          len upozornenie, keď niečo chýba — inak by sa mailing tváril pripravený. */}
+      {(!p.nastavenie.maKluc || !p.nastavenie.domena.overena || !p.nastavenie.maWebhook) && (
+        <div style={{ fontSize: 12.5, color: C.orange, margin: "8px 2px" }}>
+          Odosielanie nie je úplne nastavené (kľúč Resendu, doména alebo webhook) — doplň ho v Nastaveniach.
+        </div>
+      )}
     </>
   );
 }

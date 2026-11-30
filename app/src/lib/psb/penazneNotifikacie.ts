@@ -43,7 +43,7 @@ export function polozkaZastaranaBanka(poslednyPohyb: string, ack: Ack, dnes = ne
         : " Kým ich nestiahneš, výdavky bežiaceho mesiaca v P&L chýbajú.")
       // Od 14. 10. 2026 ich Kokpit sťahuje sám každú noc (`fio-banka`) — keď
       // je výdavok starší než prah, automat nebeží, nie „zabudol si".
-      + " Kokpit ich sťahuje sám každú noc, takže automat pravdepodobne nebeží — pozri Zdravie Kokpitu, alebo ich stiahni ručne v Upload → Dáta → Banka.",
+      + " Kokpit ich sťahuje sám každú noc, takže automat pravdepodobne nebeží — pozri Zdravie Kokpitu, alebo ich stiahni ručne vo Workspace → Kontrola peňazí.",
     priority: 6, client: "udaje|", trener: "Jerry",
     ...stavPolozkyRegistra(key, ack, "banka", dnes),
   };

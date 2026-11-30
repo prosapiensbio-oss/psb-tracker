@@ -568,7 +568,7 @@ export function Lievik({ data, clients, onPoznamka }: {
         </div>
         {!udalosti && !znackove && (
           <div style={{ fontSize: 11.5, color: C.textDim, marginTop: 10, lineHeight: 1.5 }}>
-            Zatiaľ prázdne — nahraj GA4 export a Search Console (Údaje → Upload CSV).
+            Zatiaľ prázdne — nahraj GA4 export a Search Console (Nastavenia → Ručné nahratie súboru).
           </div>
         )}
       </Card>

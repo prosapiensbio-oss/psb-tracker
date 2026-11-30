@@ -196,7 +196,7 @@ export function Kanaly({ data, clients, chat }: { data: PSBData; clients: Record
 2026-07,Facebook,Impressions,82810,120.91
 2026-07,Meta Ads,Spent,4795.91,154.96`}
           </pre>
-          Ten súbor sa nahráva rovnako ako ostatné, v <b style={{ color: C.text }}>Údaje → Upload CSV</b>.
+          Ten súbor sa nahráva rovnako ako ostatné, v <b style={{ color: C.text }}>Nastavenia → Ručné nahratie súboru</b>.
         </div>
       </Card>
     );

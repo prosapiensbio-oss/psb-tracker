@@ -285,7 +285,12 @@ export function Kalendar({ clients, data, focus, ktoSom, trainer, onTrainer, onN
           a celkom dole obsluha (sťahovanie, pripojenie). Kým kalendár
           pripojený nie je, obráti sa to — vtedy je jediná zmysluplná vec
           práve to pripojenie. */}
-      {!pripojene && <Pripojenie zdroje={stav.zdroje} onZmena={nacitaj} />}
+      {/* Pripojenie kalendárov je od 30. 11. 2026 v Nastaveniach. Kým nie je
+          pripojený žiadny, je to tu jediná zmysluplná vec — preto odkaz hore. */}
+      {!pripojene && (onNavigate
+        ? <Card><div style={{ fontSize: 13, color: C.textMuted }}>Žiadny kalendár nie je pripojený.{" "}
+            <button onClick={() => onNavigate("udaje")} style={{ background: "none", border: "none", padding: 0, color: C.accentLight, cursor: "pointer", fontFamily: "inherit", fontSize: 13, textDecoration: "underline" }}>Pripojiť v Nastaveniach →</button></div></Card>
+        : <Pripojenie zdroje={stav.zdroje} onZmena={nacitaj} />)}
 
       {pripojene && (
         <Tyzden
@@ -348,10 +353,50 @@ export function Kalendar({ clients, data, focus, ktoSom, trainer, onTrainer, onN
         </Card>
       )}
 
-      {pripojene && <Pripojenie zdroje={stav.zdroje} onZmena={nacitaj} />}
+      {/* Stav sťahovania ostáva tu — zastaraný kalendár sa musí ohlásiť tam,
+          kde sa naň človek pozerá. Pripojiť a zmeniť sa dá v Nastaveniach. */}
+      {pripojene && <StavKalendarov zdroje={stav.zdroje} onNastavenia={onNavigate ? () => onNavigate("udaje") : undefined} />}
       </div>
     </>
   );
+}
+
+/** Jeden riadok o tom, či sa kalendáre sťahujú — pre záložku Kalendár. */
+function StavKalendarov({ zdroje, onNastavenia }: { zdroje: Zdroj[]; onNastavenia?: () => void }) {
+  return (
+    <div style={{ fontSize: 12, color: C.textDim, margin: "4px 2px 12px", display: "flex", gap: 12, flexWrap: "wrap", alignItems: "baseline" }}>
+      {["Jerry", "Terezka"].map((t) => {
+        const z = zdroje.find((x) => x.trener === t);
+        const hodin = z?.posledne_ok ? (Date.now() - Date.parse(z.posledne_ok)) / 3600000 : Infinity;
+        const zle = !z || !!z.posledna_chyba || hodin > 36;
+        return (
+          <span key={t} style={{ color: zle ? C.red : C.textDim }}>
+            {t}: {!z ? "nepripojený" : z.posledna_chyba ? `chyba — ${z.posledna_chyba.slice(0, 80)}` : z.posledne_ok ? `stiahnutý ${fmtDMY(z.posledne_ok)} ${z.posledne_ok.slice(11, 16)}` : "ešte sa nestiahol"}
+          </span>
+        );
+      })}
+      {onNastavenia && (
+        <button onClick={onNastavenia} style={{ background: "none", border: "none", padding: 0, color: C.accentLight, cursor: "pointer", fontFamily: "inherit", fontSize: 12, textDecoration: "underline" }}>pripojiť / zmeniť v Nastaveniach</button>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Kalendáre trénerov v Nastaveniach (od 30. 11. 2026). Načíta si zdroje sám —
+ * Nastavenia nemajú stav Kalendára.
+ */
+export function KalendareNastavenie() {
+  const [zdroje, setZdroje] = useState<Zdroj[] | null>(null);
+  const [chyba, setChyba] = useState("");
+  const nacitaj = useCallback(async () => {
+    const j = (await fetch("/api/kalendar", { credentials: "same-origin" }).then((r) => r.json()).catch(() => ({ ok: false }))) as { ok: boolean; zdroje?: Zdroj[]; error?: string };
+    if (j.ok) { setZdroje(j.zdroje || []); setChyba(""); } else setChyba(j.error || "Kalendáre sa nenačítali.");
+  }, []);
+  useEffect(() => { void nacitaj(); }, [nacitaj]);
+  if (chyba) return <Card><div style={{ fontSize: 12, color: C.red }}>{chyba}</div></Card>;
+  if (!zdroje) return <Card><div style={{ fontSize: 12, color: C.textDim }}>Načítavam kalendáre…</div></Card>;
+  return <Pripojenie zdroje={zdroje} onZmena={nacitaj} />;
 }
 
 /** Pripojenie kalendárov. Tajná adresa sa vkladá TU — nikdy nemá ísť cez chat. */

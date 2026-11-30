@@ -122,7 +122,7 @@ export async function stiahniMesiacApi(DB: D1Database, mesiac: string): Promise<
 /** Konkurenti cez API, bez zhrnutia. Chyba hovorí, čo sa stalo; nikdy sa netvári ako prázdny zoznam. */
 export async function nacitajKonkurentovApi(DB: D1Database, dni: number): Promise<Omit<Konkurenti, "vzory">> {
   const k = await citajKluc(DB);
-  if (!k) throw new Error("API kľúč Metricoolu nie je uložený. Vlož ho v Upload → Napojenia.");
+  if (!k) throw new Error("API kľúč Metricoolu nie je uložený. Vlož ho v Nastaveniach → Napojenia.");
   const doDna = dnesPraha();
   const od = new Date(Date.parse(`${doDna}T12:00:00Z`) - dni * 86400000).toISOString().slice(0, 10);
   const ob = { from: `${od}T00:00:00+01:00`, to: `${doDna}T23:59:59+01:00`, timezone: "Europe/Prague", limit: "200" };

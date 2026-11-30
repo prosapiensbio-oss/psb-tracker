@@ -46,6 +46,23 @@ function ulozenyPodpis(): string {
   return PODPISY[0];
 }
 
+/**
+ * Predvolený podpis v Nastaveniach (30. 11. 2026). Píše ten istý kľúč, ktorý si
+ * pamätá voľba pri odpovedi — teda platí v tomto prehliadači, nie pre oboch.
+ */
+export function PodpisNastavenie() {
+  const [podpis, setPodpis] = useState(ulozenyPodpis);
+  const vyber = (p: string) => { setPodpis(p); try { localStorage.setItem(KLUC_PODPISU, p); } catch { /* súkromné okno */ } };
+  return (
+    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+      {PODPISY.map((p) => (
+        <button key={p} onClick={() => vyber(p)} style={podpis === p ? tlHlavne : tl}>{p}</button>
+      ))}
+      <span style={{ fontSize: 11.5, color: C.textDim }}>platí v tomto prehliadači; pri odpovedi sa dá prepnúť</span>
+    </div>
+  );
+}
+
 const tl = { padding: "6px 12px", borderRadius: 8, fontSize: 12.5, cursor: "pointer", fontFamily: "inherit", border: `1px solid ${C.border}`, background: "transparent", color: C.textMuted } as const;
 const tlHlavne = { ...tl, background: C.accent, color: C.onAccent, border: `1px solid ${C.accent}`, fontWeight: 600 } as const;
 /**
