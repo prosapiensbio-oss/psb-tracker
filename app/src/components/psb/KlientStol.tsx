@@ -1,4 +1,6 @@
 import { oznam, pocuvaj } from "../../lib/psb/obnovaSignal";
+import { jePredplatne } from "../../lib/psb/nazvyProduktov";
+import { mesiacZavazku, poplatokUkoncenia } from "../../lib/psb/ukonceniePredplatneho";
 import { DOVODY_ZMRAZENIA, posunDniZmrazenia } from "../../lib/psb/zmrazenie";
 import { chybaUkoncenia, navrhUkoncenia } from "../../lib/psb/ukoncenieBalicka";
 import { potvrdDruhyBalicek } from "../../lib/psb/duplicitaBalicka";
@@ -193,6 +195,8 @@ export function KlientStol({ clients, mena, data, kalUdalosti, btcSats, btc, onO
   const [ukoncenie, setUkoncenie] = useState<{ id: string; odtrenovane: number } | null>(null);
   /** Balíček, pri ktorom je otvorené predĺženie (freeze, 30. 11. 2026). */
   const [predlzenie, setPredlzenie] = useState("");
+  /** Předplatné, pri ktorom je otvorené predčasné ukončenie (čl. 4.9–4.10). */
+  const [ukonceniePr, setUkonceniePr] = useState<{ id: string; nevycerpane: number } | null>(null);
   const [penazSub, setPenazSub] = useState<"platby" | "bitcoin">("platby");
   const [pisem, setPisem] = useState(false);
   const [f, setF] = useState({ nazov: "", hodiny: "", platnostOd: dnesISO(), platnostDo: "", cenaCzk: "", poznamka: "", zlava: "" });
@@ -1002,6 +1006,22 @@ export function KlientStol({ clients, mena, data, kalUdalosti, btcSats, btc, onO
     await nacitajBalicky();
     // Koniec vzťahu je rozhodnutie, nie odhad z dochádzky — a „Neaktívny"
     // tréning nezruší (pravidlo z 23. 9. 2026), takže sa nevráti sám.
+    if (v.neaktivny) await nastavStav("Neaktívny");
+    oznam("peniaze"); oznam("klienti");
+    return null;
+  };
+
+  /** Predčasne ukončiť předplatné — poplatok 30 % alebo prevod hodín. */
+  const ukonciPredplatne = async (v: { id: string; den: string; mesiac: number; poplatok: number; prevodNa: string; prevedeneHodin: number; neaktivny: boolean }): Promise<string | null> => {
+    setPracujem(true); setChyba("");
+    const r = await fetch("/api/balicky", {
+      method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ akcia: "ukonci-predplatne", id: v.id, den: v.den, mesiac: v.mesiac, poplatok: v.poplatok, prevodNa: v.prevodNa || undefined, prevedeneHodin: v.prevedeneHodin }),
+    }).then((x) => x.json()).catch(() => ({ ok: false, error: "spojenie zlyhalo" }));
+    setPracujem(false);
+    if (!r?.ok) return r?.error || "nepodarilo sa uložiť";
+    setUkonceniePr(null);
+    await nacitajBalicky();
     if (v.neaktivny) await nastavStav("Neaktívny");
     oznam("peniaze"); oznam("klienti");
     return null;
@@ -1937,7 +1957,16 @@ export function KlientStol({ clients, mena, data, kalUdalosti, btcSats, btc, onO
                         faktúra
                       </button>
                     )}
-                    {!!b.hodiny && !!b.cena_czk && !(b.poznamka || "").includes("ukončené") && (
+                    {!!b.hodiny && !!b.cena_czk && !(b.poznamka || "").includes("ukončené") && jePredplatne(b.nazov) && (
+                      <button
+                        onClick={() => { setUkoncenie(null); setPredlzenie(""); setUkonceniePr((u) => (u?.id === b.id ? null : { id: b.id, nevycerpane: Math.max(0, Number(b.hodiny) - tre.filter((t) => t.den <= dnesISO()).length) })); }}
+                        title="Klient končí pred koncom 6 mesiacov — poplatok 30 % alebo prevod hodín na inú osobu (zmluva čl. 4.9–4.10)"
+                        style={{ background: "none", border: "none", padding: 0, color: C.orange, fontFamily: "inherit", fontSize: 11.5, cursor: "pointer", textDecoration: "underline", textUnderlineOffset: 2, whiteSpace: "nowrap" }}
+                      >
+                        ukončiť predčasne
+                      </button>
+                    )}
+                    {!!b.hodiny && !!b.cena_czk && !(b.poznamka || "").includes("ukončené") && !jePredplatne(b.nazov) && (
                       <button
                         onClick={() => setUkoncenie((u) => {
                           if (u?.id === b.id) return null;
@@ -1999,6 +2028,18 @@ export function KlientStol({ clients, mena, data, kalUdalosti, btcSats, btc, onO
                   )}
                   {upravaBalicka === b.id && (
                     <FormularBalicka f={f} setF={setF} pracujem={pracujem} onUloz={() => void upravBalicek(b.id)} popis="Uložiť zmenu" />
+                  )}
+                  {ukonceniePr?.id === b.id && (
+                    <FormularUkonceniaPredplatneho
+                      meno={meno} mena={mena} cena={Number(b.cena_czk)} platnostOd={b.platnost_od}
+                      mesiac={mesiacZavazku([
+                        ...mojeBalicky.filter((x) => jePredplatne(x.nazov) && x.platnost_do).map((x) => ({ od: x.platnost_od, do: x.platnost_do! })),
+                        ...(data.historiaBalickov || []).filter((h) => normName(h.client) === normName(meno) && jePredplatne(h.package) && h.validFrom && h.validTo).map((h) => ({ od: h.validFrom!, do: h.validTo! })),
+                      ], b.platnost_od)}
+                      nevycerpane={ukonceniePr.nevycerpane} pracujem={pracujem}
+                      onZrus={() => setUkonceniePr(null)}
+                      onUloz={(v) => ukonciPredplatne({ id: b.id, ...v })}
+                    />
                   )}
                   {predlzenie === b.id && b.platnost_do && (
                     <FormularPredlzenia
@@ -3933,6 +3974,71 @@ function FormularPredlzenia({ platnostDo, pracujem, onZrus, onUloz }: {
         <button type="button" disabled={pracujem} onClick={() => { setChyba(""); void onUloz(dni, dovod).then((e) => { if (e) setChyba(e); }); }}
           style={{ padding: "5px 13px", borderRadius: 7, border: `1px solid ${C.accent}`, background: mix(C.accent, 16), color: C.accentLight, fontFamily: "inherit", fontSize: 12.5, fontWeight: 700, cursor: "pointer", opacity: pracujem ? 0.5 : 1 }}>
           {pracujem ? "Ukladám…" : `Predĺžiť do ${fmtDMY(novy)}`}
+        </button>
+        <button type="button" onClick={onZrus} style={{ background: "none", border: "none", color: C.textDim, fontFamily: "inherit", fontSize: 12, cursor: "pointer" }}>zrušiť</button>
+      </div>
+      {chyba && <div style={{ fontSize: 12, color: C.red }}>{chyba}</div>}
+    </div>
+  );
+}
+
+/**
+ * Predčasné ukončenie předplatného (30. 11. 2026, zmluva 6M čl. 4.9–4.10).
+ * Výpočet poplatku je v `ukonceniePredplatneho.ts`; suma sa dá prepísať.
+ */
+function FormularUkonceniaPredplatneho({ meno, mena, cena, platnostOd, mesiac, nevycerpane, pracujem, onZrus, onUloz }: {
+  meno: string; mena: string[]; cena: number; platnostOd: string; mesiac: number; nevycerpane: number; pracujem: boolean;
+  onZrus: () => void;
+  onUloz: (v: { den: string; mesiac: number; poplatok: number; prevodNa: string; prevedeneHodin: number; neaktivny: boolean }) => Promise<string | null>;
+}) {
+  const [den, setDen] = useState(dnesISO() < platnostOd.slice(0, 10) ? platnostOd.slice(0, 10) : dnesISO());
+  const [m, setM] = useState(mesiac);
+  const navrh = poplatokUkoncenia({ mesiac: m, cenaMesiaca: cena });
+  const [poplatokRucne, setPoplatokRucne] = useState("");
+  const [sposob, setSposob] = useState<"poplatok" | "prevod">("poplatok");
+  const [komu, setKomu] = useState("");
+  const [hodin, setHodin] = useState(String(nevycerpane));
+  const [neaktivny, setNeaktivny] = useState(true);
+  const [chyba, setChyba] = useState("");
+  const poplatok = poplatokRucne.trim() === "" ? navrh.poplatok : Math.max(0, Math.round(Number(poplatokRucne) || 0));
+  const pole = { padding: "5px 8px", borderRadius: 7, border: `1px solid ${C.border}`, background: C.bg, color: C.text, fontFamily: "inherit", fontSize: 12.5 } as const;
+  const daSa = sposob === "poplatok" || (!!komu.trim() && komu.trim() !== meno && Number(hodin) > 0);
+  return (
+    <div style={{ margin: "4px 0 10px", padding: 10, borderRadius: 9, border: `1px solid ${mix(C.orange, 45)}`, background: mix(C.orange, 6), display: "flex", flexDirection: "column", gap: 8, fontSize: 12.5, color: C.textMuted }}>
+      <div style={{ fontWeight: 700, color: C.orange }}>Ukončiť předplatné pred koncom 6 mesiacov</div>
+      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+        deň <input type="date" value={den} min={platnostOd.slice(0, 10)} onChange={(e) => setDen(e.target.value)} style={{ ...pole, colorScheme: "dark" }} />
+        mesiac záväzku
+        <select value={m} onChange={(e) => setM(Number(e.target.value))} style={pole}>
+          {[1, 2, 3, 4, 5, 6].map((n) => <option key={n} value={n}>{n}. zo 6</option>)}
+        </select>
+      </div>
+      <label style={{ display: "flex", gap: 6, alignItems: "baseline" }}>
+        <input type="radio" checked={sposob === "poplatok"} onChange={() => setSposob("poplatok")} />
+        <span>
+          <b style={{ color: C.text }}>Poplatok 30 %</b> (čl. 4.9): ostáva {navrh.zostavaMesiacov} {navrh.zostavaMesiacov === 1 ? "mesiac" : navrh.zostavaMesiacov < 5 ? "mesiace" : "mesiacov"} × {fmtCZK(cena)} = {fmtCZK(navrh.hodnota)} → 30 % ={" "}
+          <input value={poplatokRucne === "" ? String(navrh.poplatok) : poplatokRucne} onChange={(e) => setPoplatokRucne(e.target.value.replace(/[^\d]/g, ""))} inputMode="numeric" disabled={sposob !== "poplatok"} style={{ ...pole, width: 80 }} /> Kč
+        </span>
+      </label>
+      <label style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+        <input type="radio" checked={sposob === "prevod"} onChange={() => setSposob("prevod")} />
+        <b style={{ color: C.text }}>Previesť hodiny na inú osobu</b> (čl. 4.10, bez poplatku):
+        <span style={{ width: 190 }}><VyberMena hodnota={komu} mena={mena.filter((x) => x !== meno)} onZmen={setKomu} placeholder="komu…" style={{ ...pole, width: "100%" }} /></span>
+        <input value={hodin} onChange={(e) => setHodin(e.target.value.replace(/[^\d.,]/g, "").replace(",", "."))} inputMode="decimal" style={{ ...pole, width: 52 }} /> h
+      </label>
+      <div style={{ fontSize: 11.5, color: C.textDim, lineHeight: 1.5 }}>
+        Bežiaci mesiac je zaplatený celý (čl. 4.8) — nič sa nevracia; obdobie skončí v deň ukončenia. {sposob === "poplatok" ? "Poplatok pribudne medzi to, čo klient dlží (karta, odkaz /v/ aj QR)." : "Prevedené hodiny dostane druhá osoba ako doplnenie."}
+      </div>
+      <label style={{ display: "flex", gap: 6, alignItems: "center" }}>
+        <input type="checkbox" checked={neaktivny} onChange={(e) => setNeaktivny(e.target.checked)} /> označiť {meno} ako neaktívneho
+      </label>
+      <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+        <button type="button" disabled={pracujem || !daSa} onClick={() => {
+          setChyba("");
+          void onUloz({ den, mesiac: m, poplatok: sposob === "poplatok" ? poplatok : 0, prevodNa: sposob === "prevod" ? komu.trim() : "", prevedeneHodin: sposob === "prevod" ? Number(hodin) || 0 : 0, neaktivny })
+            .then((e) => { if (e) setChyba(e); });
+        }} style={{ padding: "5px 13px", borderRadius: 7, border: `1px solid ${C.orange}`, background: mix(C.orange, 14), color: C.orange, fontFamily: "inherit", fontSize: 12.5, fontWeight: 700, cursor: "pointer", opacity: pracujem || !daSa ? 0.5 : 1 }}>
+          {pracujem ? "Ukladám…" : sposob === "poplatok" ? `Ukončiť s poplatkom ${fmtCZK(poplatok)}` : `Ukončiť a previesť ${hodin} h`}
         </button>
         <button type="button" onClick={onZrus} style={{ background: "none", border: "none", color: C.textDim, fontFamily: "inherit", fontSize: 12, cursor: "pointer" }}>zrušiť</button>
       </div>

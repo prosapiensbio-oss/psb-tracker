@@ -14,10 +14,10 @@
  *    rátajú od prvého předplatného v rade („áno, od prvého"),
  *  - hodiny a cena podľa cenníka (stála iná cena dvakrát po sebe sa drží,
  *    ako pri `navrhNovehoBalicka`),
- *  - nevyužité hodiny sa prenesú samy, najviac 2 (na tie má klient podľa
- *    podmienok nárok vždy); o zvyšku nad 2 sa Kokpit pýta pred koncom
- *    mesiaca (`zostavaPoPlatnosti`, Jerry: „nech sa Kokpit opýta"). Keď
- *    Jerry na tú otázku odpovie „nechať prepadnúť", neprenáša sa nič.
+ *  - nevyužité hodiny sa SAMY NEPRENÁŠAJÚ (od 30. 11. 2026 podľa zmluvy,
+ *    čl. 4.5 a 4.8): Kokpit sa pred koncom mesiaca pýta pri každom zvyšku
+ *    (`zostavaPoPlatnosti`) a preniesť ich dá len odpoveď „choroba /
+ *    dovolenka". Od 22. 10. do 30. 11. 2026 sa 2 h prenášali samy.
  *
  * Keď klient minie hodiny skôr, nové obdobie začne skôr (Jerry 22. 10.:
  * pravidlo A) — zakladá ho tréning (`navrhNovehoBalicka`) a odtiaľto sa už

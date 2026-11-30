@@ -1,4 +1,5 @@
 import { balicekBerieFakturu, balicekZFaktury } from "../../lib/psb/fakturaNaDalsi";
+import { NAZOV_POPLATKU_UKONCENIA, poznamkaUkonceniaPredplatneho } from "../../lib/psb/ukonceniePredplatneho";
 import { chybaZmrazenia, posunDniZmrazenia, poznamkaZmrazenia } from "../../lib/psb/zmrazenie";
 import { dohodaPreDen, vetaDohody } from "../../lib/psb/dohodaBalicka";
 import { cakajucaFaktura, pripojFakturuKBalicku } from "../../lib/psb/fakturaNaDalsi.server";
@@ -17,7 +18,8 @@ import { hodinZNazvuBalicka } from "../../lib/psb/klientOsCasu";
 import { jeMesiac, normName } from "../../lib/psb/format";
 import { jePlatenyBalicek, podobnyBalicek, type ExistujuciBalicek } from "../../lib/psb/duplicitaBalicka";
 import { dnesPraha } from "../../lib/psb/cas";
-import { chybaUkoncenia, poznamkaUkoncenia, poznamkaVratenia } from "../../lib/psb/ukoncenieBalicka";
+import { chybaUkoncenia, jeUkonceny, poznamkaUkoncenia, poznamkaVratenia } from "../../lib/psb/ukoncenieBalicka";
+import { jePredplatne } from "../../lib/psb/nazvyProduktov";
 
 /**
  * Vlastná evidencia balíčkov — a jej porovnanie s PTminderom.
@@ -382,26 +384,13 @@ export const Route = createFileRoute("/api/balicky")({
               "SELECT id FROM balicky WHERE klient = ?1 AND platnost_od = ?2 AND zrusene_at IS NULL LIMIT 1",
             ).bind(p.klient, p.odDna).first();
             if (uz) continue;
-            if (p.prenos > 0) {
-              const presun = await DB.prepare("SELECT id FROM balicky_presun WHERE klient = ?1 AND z_platnosti_do = ?2 LIMIT 1")
-                .bind(p.klient, p.predosle.do).first();
-              const prenesene = await DB.prepare(
-                "SELECT id FROM balicky WHERE klient = ?1 AND platnost_od = ?2 AND zrusene_at IS NULL AND (nazov LIKE '%renesen%' OR nazov LIKE '%oplnenie%') LIMIT 1",
-              ).bind(p.klient, p.predosle.do).first();
-              // „Nechať prepadnúť" na otázke pred koncom mesiaca = neprenáša sa nič.
-              const odpoved = await DB.prepare("SELECT note FROM anomaly_ack WHERE anomaly_key = ?1")
-                .bind(`platnost|${p.klient}|${p.predosle.do}`).first<{ note: string | null }>();
-              const prepadlo = /prepadl|prepadnú/i.test(String(odpoved?.note || ""));
-              if (!presun && !prenesene && !prepadlo) {
-                zapisane = true;
-                // Index z migrácie 0130 stráži, aby sa pri súbehu neprenieslo dvakrát.
-                await DB.prepare("INSERT INTO balicky_presun (id, klient, hodiny, z_platnosti_do, created_at, autor) VALUES (?1,?2,?3,?4,?5,?6) ON CONFLICT DO NOTHING")
-                  .bind(uid(), p.klient, p.prenos, p.predosle.do, teraz(), "kokpit").run();
-              }
-            }
+            // Prenos hodín sa SÁM nedeje (Jerry, 30. 11. 2026 — podľa zmluvy čl. 4.5
+            // a 4.8 nevyčerpané prepadajú). Preniesť ich dá len odpoveď na otázku
+            // pred koncom mesiaca („choroba / dovolenka: preniesť…"), ktorá zapíše
+            // „Prenesené hodiny" alebo doplnenie.
             const poznamka = [
               `automaticky — pokračovanie předplatného od ${den(p.odDna)} (${p.mesiac}. mesiac${p.polrok > 1 ? ` ${p.polrok}. polroka` : " zo 6"})`,
-              p.nevycerpane > p.prenos ? `zostalo ${p.nevycerpane} h, prenášajú sa najviac 2` : "",
+              p.nevycerpane > 0 ? `zostalo ${p.nevycerpane} h — prenos len po schválení (choroba, dovolenka)` : "",
               p.cenaPoznamka || "",
             ].filter(Boolean).join(" · ");
             const podlaFa = await podlaFaktury(DB, p.klient, p.nazov, p.hodiny, p.odDna);
@@ -522,6 +511,59 @@ export const Route = createFileRoute("/api/balicky")({
             .bind(novyKoniec, (bal.poznamka ? `${bal.poznamka} · ${poz}` : poz).slice(0, 400), id).run();
           await audit(DB, { action: "balicek-predlzeny", predmet: bal.klient, old: `${bal.nazov} do ${staryKoniec}`, neu: `do ${novyKoniec} · ${poz}`, actor: kto });
           return Response.json({ ok: true, platnostDo: novyKoniec });
+        }
+
+        /**
+         * PREDČASNÉ UKONČENIE PŘEDPLATNÉHO (30. 11. 2026, zmluva 6M čl. 4.9–4.10).
+         * Bežiaci mesiac končí v deň ukončenia (je zaplatený celý, nič sa
+         * nevracia). Buď poplatok 30 % — zapíše sa ako položka na zaplatenie,
+         * aby ho videl dlh, odkaz /v/ aj QR — alebo prevod zvyšných hodín
+         * bežiaceho mesiaca na inú osobu bez poplatku. Výpočet je
+         * v `ukonceniePredplatneho.ts`; suma prichádza z obrazovky, kde sa dá
+         * prepísať.
+         */
+        if (akcia === "ukonci-predplatne") {
+          const id = String(b.id || "");
+          const den = denISO(b.den) || "";
+          const mesiac = Math.min(6, Math.max(1, Math.round(Number(b.mesiac) || 1)));
+          const prevodNa = String(b.prevodNa || "").replace(/\s+/g, " ").trim().slice(0, 120);
+          const poplatok = prevodNa ? 0 : Math.max(0, Math.round(Number(b.poplatok) || 0));
+          const bal = await DB.prepare(
+            "SELECT id, klient, nazov, hodiny, platnost_od, poznamka, zrusene_at FROM balicky WHERE id = ?1",
+          ).bind(id).first<{ id: string; klient: string; nazov: string; hodiny: number | null; platnost_od: string; poznamka: string | null; zrusene_at: string | null }>();
+          if (!bal || bal.zrusene_at) return Response.json({ ok: false, error: "Taký balíček nie je (alebo je zrušený)." }, { status: 404 });
+          if (!jePredplatne(bal.nazov)) return Response.json({ ok: false, error: "Toto nie je Předplatné — Balíček sa ukončuje s vrátením." }, { status: 400 });
+          if (jeUkonceny(bal)) return Response.json({ ok: false, error: "Předplatné už je ukončené." }, { status: 409 });
+          if (!den || den < bal.platnost_od.slice(0, 10)) return Response.json({ ok: false, error: "Deň ukončenia je pred začiatkom obdobia." }, { status: 400 });
+          if (prevodNa && normName(prevodNa) === normName(bal.klient)) return Response.json({ ok: false, error: "Previesť sa dá len na inú osobu." }, { status: 400 });
+          const prevedeneHodin = prevodNa ? Math.min(Number(bal.hodiny) || 0, Math.max(0, Math.round((Number(b.prevedeneHodin) || 0) * 100) / 100)) : 0;
+          if (prevodNa && prevedeneHodin <= 0) return Response.json({ ok: false, error: "Nie je čo previesť — zadaj počet hodín." }, { status: 400 });
+          if (poplatok > 0) {
+            const zamknuty = await DB.prepare("SELECT 1 z FROM vzas_periods WHERE month = ?1 AND locked = 1").bind(den.slice(0, 7)).first().catch(() => null);
+            if (zamknuty) return Response.json({ ok: false, error: `Mesiac ${den.slice(0, 7)} je uzamknutý — poplatok doň zapísať nejde.` }, { status: 409 });
+          }
+          const poz = poznamkaUkonceniaPredplatneho({ den, mesiac, poplatok, prevodNa: prevodNa || undefined, prevedeneHodin });
+          const kedy = teraz();
+          const prikazy = [
+            DB.prepare("UPDATE balicky SET platnost_do = ?1, poznamka = ?2 WHERE id = ?3")
+              .bind(den, (bal.poznamka ? `${bal.poznamka} · ${poz}` : poz).slice(0, 400), id),
+          ];
+          if (poplatok > 0) {
+            prikazy.push(DB.prepare(
+              `INSERT INTO balicky (id, klient, nazov, hodiny, platnost_od, platnost_do, cena_czk, zdroj, ptminder_id, poznamka, created_at, autor)
+               VALUES (?,?,?,?,?,?,?,'rucne',NULL,?,?,?)`,
+            ).bind(uid(), bal.klient, NAZOV_POPLATKU_UKONCENIA, 0, den, den, poplatok, `poplatok 30 % z ${6 - mesiac} zostávajúcich mesiacov předplatného (čl. 4.9)`, kedy, kto || null));
+          }
+          try { await DB.batch(prikazy); }
+          catch (e) { return Response.json({ ok: false, error: `Zápis sa nepodaril: ${String((e as Error)?.message || e).slice(0, 200)}` }, { status: 500 }); }
+          if (prevodNa) {
+            await zapisBalicek(DB, { klient: prevodNa, nazov: "Doplnenie členstva", hodiny: prevedeneHodin, od: den, doDna: null, cena: 0, poznamka: `prevedené od ${bal.klient} — zvyšok předplatného (čl. 4.10)` }, kto, "balicek-prevod-hodin");
+          }
+          await audit(DB, {
+            action: "predplatne-ukoncene", predmet: bal.klient, month: den.slice(0, 7),
+            old: `${bal.nazov} od ${bal.platnost_od.slice(0, 10)}`, neu: poz, actor: kto,
+          });
+          return Response.json({ ok: true, poplatok, prevedeneHodin });
         }
 
         if (akcia === "ukonci") {

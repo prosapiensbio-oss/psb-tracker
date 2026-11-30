@@ -77,9 +77,10 @@ export function zostavaPoPlatnosti(
     const dni = dniMedzi(doDna, dnes);
     if (dni < -VOPRED_DNI) continue;
     const predplatne = c.clientType === "6M Predplatné" || jePredplatne(c.membership);
-    // Do 2 h sa pri předplatnom prenesú samy s ďalším mesiacom
-    // (`pokracovaniePredplatneho`, 22. 10. 2026); pýta sa len o zvyšku nad 2 h.
-    if (predplatne && c.packageRemaining <= PRESUN_MAX_HODIN) continue;
+    // PODĽA ZMLUVY (Jerry, 30. 11. 2026): nevyčerpané hodiny předplatného
+    // prepadajú, okrem schválenej výnimky (choroba, dovolenka — čl. 4.5, 4.8).
+    // Od 22. 10. do 30. 11. 2026 sa 2 h prenášali samy a pýtalo sa len o zvyšku
+    // nad 2 h; teraz sa Kokpit pýta pri každom zvyšku a sám neprenáša nič.
     out.push({
       meno: c.name,
       trener: c.primaryTrainer,
@@ -148,7 +149,7 @@ export function moznostiPlatnosti(x: ZostavaPoPlatnosti): {
   }
   if (x.predplatne) {
     out.push({
-      popis: `preniesť ${x.presunHodin} h do ďalšieho`,
+      popis: `choroba / dovolenka: preniesť ${x.presunHodin} h do ďalšieho`,
       poznamka: `presun z členstva do ${x.platnostDo} (najviac 2 h, zvyšok prepadá)`,
       balicek: { klient: x.meno, nazov: NAZOV_PRENESENYCH, hodiny: x.presunHodin, platnostOd: x.platnostDo },
     });

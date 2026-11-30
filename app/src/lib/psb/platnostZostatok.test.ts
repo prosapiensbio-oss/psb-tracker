@@ -43,9 +43,9 @@ describe("zostavaPoPlatnosti", () => {
     expect(predplatne.presunHodin).toBe(2);
   });
 
-  it("pri předplatnom do 2 h sa nepýta — prenesú sa samy s ďalším mesiacom (22. 10. 2026)", () => {
-    expect(zostavaPoPlatnosti([kl({ name: "B", clientType: "6M Predplatné", packageRemaining: 2 })], DNES)).toHaveLength(0);
-    expect(zostavaPoPlatnosti([kl({ name: "C", membership: "OFF - 6h S viazanostou", packageRemaining: 1 })], DNES)).toHaveLength(0);
+  it("pri předplatnom sa pýta pri každom zvyšku — sám sa neprenáša nič (zmluva čl. 4.5, 4.8; 30. 11. 2026)", () => {
+    expect(zostavaPoPlatnosti([kl({ name: "B", clientType: "6M Predplatné", packageRemaining: 2 })], DNES)).toHaveLength(1);
+    expect(zostavaPoPlatnosti([kl({ name: "C", membership: "OFF - 6h S viazanostou", packageRemaining: 1 })], DNES)).toHaveLength(1);
     expect(zostavaPoPlatnosti([kl({ name: "D", clientType: "6M Predplatné", packageRemaining: 3 })], DNES)).toHaveLength(1);
   });
 
@@ -91,7 +91,7 @@ describe("moznostiPlatnosti", () => {
     const b = zostavaPoPlatnosti([kl({ name: "A" })], DNES)[0];
     const p = zostavaPoPlatnosti([kl({ name: "B", clientType: "6M Predplatné", packageRemaining: 3 })], DNES)[0];
     expect(moznostiPlatnosti(b).map((x) => x.popis)).toEqual(["nechať prepadnúť", "preniesť 2 h ako doplnenie"]);
-    expect(moznostiPlatnosti(p).map((x) => x.popis)).toContain("preniesť 2 h do ďalšieho");
+    expect(moznostiPlatnosti(p).map((x) => x.popis)).toContain("choroba / dovolenka: preniesť 2 h do ďalšieho");
   });
 
   it("balíček prenesie najviac 2 h, aj keď zostali 4 (Jerry, 23. 10. 2026)", () => {
