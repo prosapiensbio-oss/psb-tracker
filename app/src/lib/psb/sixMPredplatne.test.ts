@@ -25,6 +25,12 @@ describe("6M z předplatného", () => {
     const d = data({ balickyKokpit: [{ klient: "X", nazov: "6h Předplatné", hodiny: 6, platnostOd: "2026-01-05", platnostDo: "2026-02-04" }] });
     expect(sixMClientSet(d).has("X")).toBe(false);
   });
+  it("predĺžené předplatné (freeze 8 týždňov) drží klienta v procese", () => {
+    const dnes = new Date().toISOString().slice(0, 10);
+    const pred = (n: number) => new Date(Date.parse(`${dnes}T12:00:00Z`) - n * 86400000).toISOString().slice(0, 10);
+    const d = data({ balickyKokpit: [{ klient: "Y", nazov: "6h Předplatné", hodiny: 6, platnostOd: pred(80), platnostDo: pred(-6) }] });
+    expect(sixMClientSet(d).has("Y")).toBe(true);
+  });
 });
 
 describe("předplatné zaplatené vopred (Robin Martinek, 21. 10. 2026)", () => {

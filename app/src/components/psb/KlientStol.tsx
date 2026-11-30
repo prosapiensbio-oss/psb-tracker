@@ -1,4 +1,5 @@
 import { oznam, pocuvaj } from "../../lib/psb/obnovaSignal";
+import { DOVODY_ZMRAZENIA, posunDniZmrazenia } from "../../lib/psb/zmrazenie";
 import { chybaUkoncenia, navrhUkoncenia } from "../../lib/psb/ukoncenieBalicka";
 import { potvrdDruhyBalicek } from "../../lib/psb/duplicitaBalicka";
 import { nazovProduktu } from "../../lib/psb/nazvyProduktov";
@@ -190,6 +191,8 @@ export function KlientStol({ clients, mena, data, kalUdalosti, btcSats, btc, onO
   const [upravaBalicka, setUpravaBalicka] = useState("");
   /** Balíček, ktorý sa práve ukončuje s vrátením peňazí (13. 10. 2026, Radek Baláž). */
   const [ukoncenie, setUkoncenie] = useState<{ id: string; odtrenovane: number } | null>(null);
+  /** Balíček, pri ktorom je otvorené predĺženie (freeze, 30. 11. 2026). */
+  const [predlzenie, setPredlzenie] = useState("");
   const [penazSub, setPenazSub] = useState<"platby" | "bitcoin">("platby");
   const [pisem, setPisem] = useState(false);
   const [f, setF] = useState({ nazov: "", hodiny: "", platnostOd: dnesISO(), platnostDo: "", cenaCzk: "", poznamka: "", zlava: "" });
@@ -1004,6 +1007,21 @@ export function KlientStol({ clients, mena, data, kalUdalosti, btcSats, btc, onO
     return null;
   };
 
+  /** Predĺžiť členstvo (freeze). Vracia vetu chyby alebo `null`. */
+  const predlzBalicek = async (id: string, dni: number, dovod: string): Promise<string | null> => {
+    setPracujem(true); setChyba("");
+    const r = await fetch("/api/balicky", {
+      method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ akcia: "predlz", id, dni, dovod }),
+    }).then((x) => x.json()).catch(() => ({ ok: false, error: "spojenie zlyhalo" }));
+    setPracujem(false);
+    if (!r?.ok) return r?.error || "nepodarilo sa uložiť";
+    setPredlzenie("");
+    await nacitajBalicky();
+    oznam("klienti");
+    return null;
+  };
+
   const zrusBalicek = async (id: string) => {
     setPracujem(true); setChyba("");
     const r = await fetch("/api/balicky", {
@@ -1233,6 +1251,22 @@ export function KlientStol({ clients, mena, data, kalUdalosti, btcSats, btc, onO
               Ručne nastavené „{c?.status}", ale odvtedy {zabudnutaPauza} {zabudnutaPauza === 1 ? "tréning" : zabudnutaPauza < 5 ? "tréningy" : "tréningov"}. Platí to ešte?
             </div>
           )}
+
+          {/* PREHĽAD TRÉNINGOV KEDYKOĽVEK (Jerry, 30. 11. 2026: „aby to tam
+              bolo defaultne vždy, aby som to mohol poslať kedykoľvek"). Ostatné
+              SMS tlačidlá v profile sa kreslia len pri dlhu alebo balíčku; toto
+              stojí vždy. Je to tá istá správa a ten istý odkaz /v/ — QR v nej
+              sľúbi, len keď ho stránka naozaj nakreslí (rozhoduje server). */}
+          <div style={{ marginTop: 8 }}>
+            <SmsKlientovi
+              meno={meno}
+              zostatok={c?.packageRemaining ?? 0}
+              trener={c?.primaryTrainer || ""}
+              odvodene={!!c?.packageOdvodeny}
+              nazovTlacidla="📨 SMS · prehľad tréningov"
+              maly
+            />
+          </div>
 
         </div>
 
@@ -1925,6 +1959,15 @@ export function KlientStol({ clients, mena, data, kalUdalosti, btcSats, btc, onO
                         ukončiť a vrátiť
                       </button>
                     )}
+                    {!!b.platnost_do && !(b.poznamka || "").includes("ukončené") && (
+                      <button
+                        onClick={() => { setUkoncenie(null); setPredlzenie((x) => (x === b.id ? "" : b.id)); }}
+                        title="Freeze — zranenie, choroba (do 8 týždňov) alebo dovolenka (raz, do 7 dní). Posunie koniec platnosti."
+                        style={{ background: "none", border: "none", padding: 0, color: C.accentLight, fontFamily: "inherit", fontSize: 11.5, cursor: "pointer", textDecoration: "underline", textUnderlineOffset: 2, whiteSpace: "nowrap" }}
+                      >
+                        predĺžiť
+                      </button>
+                    )}
                     <Upravit
                       naUpravu={() => {
                         setUkoncenie(null);
@@ -1956,6 +1999,13 @@ export function KlientStol({ clients, mena, data, kalUdalosti, btcSats, btc, onO
                   )}
                   {upravaBalicka === b.id && (
                     <FormularBalicka f={f} setF={setF} pracujem={pracujem} onUloz={() => void upravBalicek(b.id)} popis="Uložiť zmenu" />
+                  )}
+                  {predlzenie === b.id && b.platnost_do && (
+                    <FormularPredlzenia
+                      platnostDo={b.platnost_do} pracujem={pracujem}
+                      onZrus={() => setPredlzenie("")}
+                      onUloz={(dni, dovod) => predlzBalicek(b.id, dni, dovod)}
+                    />
                   )}
                   {ukoncenie?.id === b.id && (
                     <FormularUkoncenia
@@ -3837,6 +3887,56 @@ function DohodaBalickaPole({ dohoda, zapis, onUlozene }: {
         {d && <button onClick={() => void uloz(true)} disabled={bezi} style={{ background: "none", border: "none", color: C.textDim, fontSize: 12, cursor: "pointer", fontFamily: "inherit" }}>zrušiť dohodu</button>}
       </div>
       {hlaska && <div style={{ fontSize: 11.5, color: hlaska === "Uložené." || hlaska.startsWith("Dohoda zrušená") ? C.green : C.orange, marginTop: 6 }}>{hlaska}</div>}
+    </div>
+  );
+}
+
+/**
+ * Predĺženie členstva — freeze (30. 11. 2026). Pravidlá zo zmluvy 6M
+ * (`zmrazenie.ts`): zranenie / choroba do 8 týždňov, dovolenka raz do 7 dní.
+ */
+function FormularPredlzenia({ platnostDo, pracujem, onZrus, onUloz }: {
+  platnostDo: string; pracujem: boolean;
+  onZrus: () => void; onUloz: (dni: number, dovod: string) => Promise<string | null>;
+}) {
+  const [dovod, setDovod] = useState("zranenie");
+  const [tyzdne, setTyzdne] = useState(2);
+  const [dniDovolenky, setDniDovolenky] = useState(7);
+  const [chyba, setChyba] = useState("");
+  const dni = dovod === "dovolenka" ? dniDovolenky : tyzdne * 7;
+  const novy = posunDniZmrazenia(platnostDo, dni);
+  const pole = { padding: "5px 8px", borderRadius: 7, border: `1px solid ${C.border}`, background: C.bg, color: C.text, fontFamily: "inherit", fontSize: 12.5 } as const;
+  return (
+    <div style={{ margin: "4px 0 10px", padding: 10, borderRadius: 9, border: `1px solid ${mix(C.accent, 40)}`, background: mix(C.accent, 6), display: "flex", flexDirection: "column", gap: 8 }}>
+      <div style={{ fontSize: 12.5, fontWeight: 700, color: C.accentLight }}>Predĺžiť členstvo (freeze)</div>
+      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", fontSize: 12.5, color: C.textMuted }}>
+        dôvod
+        <select value={dovod} onChange={(e) => setDovod(e.target.value)} style={pole}>
+          {DOVODY_ZMRAZENIA.map((d) => <option key={d.id} value={d.id}>{d.nazov}</option>)}
+        </select>
+        o
+        {dovod === "dovolenka" ? (
+          <select value={dniDovolenky} onChange={(e) => setDniDovolenky(Number(e.target.value))} style={pole}>
+            {[1, 2, 3, 4, 5, 6, 7].map((n) => <option key={n} value={n}>{n} {n === 1 ? "deň" : n < 5 ? "dni" : "dní"}</option>)}
+          </select>
+        ) : (
+          <select value={tyzdne} onChange={(e) => setTyzdne(Number(e.target.value))} style={pole}>
+            {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => <option key={n} value={n}>{n} {n === 1 ? "týždeň" : n < 5 ? "týždne" : "týždňov"}</option>)}
+          </select>
+        )}
+        <span>→ platí do <b style={{ color: C.text }}>{fmtDMY(novy)}</b> (teraz do {fmtDMY(platnostDo)})</span>
+      </div>
+      <div style={{ fontSize: 11.5, color: C.textDim, lineHeight: 1.5 }}>
+        {dovod === "dovolenka" ? "Podľa zmluvy (čl. 4.7) raz za spoluprácu, najviac 7 dní." : "Podľa zmluvy (čl. 4.6) najviac 8 týždňov, s lekárskym potvrdením."} Hodiny ostávajú, ďalší mesiac vznikne až po novom konci. Platby sa nemenia.
+      </div>
+      <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+        <button type="button" disabled={pracujem} onClick={() => { setChyba(""); void onUloz(dni, dovod).then((e) => { if (e) setChyba(e); }); }}
+          style={{ padding: "5px 13px", borderRadius: 7, border: `1px solid ${C.accent}`, background: mix(C.accent, 16), color: C.accentLight, fontFamily: "inherit", fontSize: 12.5, fontWeight: 700, cursor: "pointer", opacity: pracujem ? 0.5 : 1 }}>
+          {pracujem ? "Ukladám…" : `Predĺžiť do ${fmtDMY(novy)}`}
+        </button>
+        <button type="button" onClick={onZrus} style={{ background: "none", border: "none", color: C.textDim, fontFamily: "inherit", fontSize: 12, cursor: "pointer" }}>zrušiť</button>
+      </div>
+      {chyba && <div style={{ fontSize: 12, color: C.red }}>{chyba}</div>}
     </div>
   );
 }

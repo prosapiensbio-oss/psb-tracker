@@ -1,4 +1,5 @@
 import { balicekBerieFakturu, balicekZFaktury } from "../../lib/psb/fakturaNaDalsi";
+import { chybaZmrazenia, posunDniZmrazenia, poznamkaZmrazenia } from "../../lib/psb/zmrazenie";
 import { dohodaPreDen, vetaDohody } from "../../lib/psb/dohodaBalicka";
 import { cakajucaFaktura, pripojFakturuKBalicku } from "../../lib/psb/fakturaNaDalsi.server";
 import { createFileRoute } from "@tanstack/react-router";
@@ -489,6 +490,40 @@ export const Route = createFileRoute("/api/balicky")({
          * polovica, klient by mal buď dlh, alebo peniaze dvakrát. Pravidlá
          * a texty sú v `ukoncenieBalicka.ts`.
          */
+        /**
+         * PREDĹŽIŤ — FREEZE (30. 11. 2026, Terezka: zranenia Podolová, Vanková,
+         * Malinová). Posunie koniec platnosti; pravidlá zo zmluvy 6M sú
+         * v `zmrazenie.ts` (zranenie/choroba do 8 týždňov, dovolenka raz do 7 dní).
+         */
+        if (akcia === "predlz") {
+          const id = String(b.id || "");
+          const dni = Math.round(Number(b.dni));
+          const dovod = String(b.dovod || "");
+          const bal = await DB.prepare(
+            "SELECT id, klient, nazov, platnost_od, platnost_do, poznamka, zrusene_at FROM balicky WHERE id = ?1",
+          ).bind(id).first<{ id: string; klient: string; nazov: string; platnost_od: string; platnost_do: string | null; poznamka: string | null; zrusene_at: string | null }>();
+          if (!bal) return Response.json({ ok: false, error: "Taký balíček nie je." }, { status: 404 });
+          const neskorsie = ((await DB.prepare(
+            `SELECT nazov, platnost_od AS od FROM balicky WHERE klient = ?1 AND id <> ?2 AND zrusene_at IS NULL
+               AND hodiny IS NOT NULL AND nazov NOT LIKE '%oplnenie%' AND nazov NOT LIKE '%renesen%'`,
+          ).bind(bal.klient, id).all().catch(() => ({ results: [] }))).results || []) as unknown as { nazov: string; od: string }[];
+          const uzDovolenka = dovod === "dovolenka"
+            ? !!(await DB.prepare("SELECT 1 x FROM vzas_audit WHERE action = 'balicek-predlzeny' AND payment_id = ?1 AND new_value LIKE '%(dovolenka)%' LIMIT 1").bind(bal.klient).first().catch(() => null))
+            : false;
+          const chyba = chybaZmrazenia({
+            platnostOd: bal.platnost_od.slice(0, 10), platnostDo: bal.platnost_do ? bal.platnost_do.slice(0, 10) : null, dni, dovod,
+            zrusene: !!bal.zrusene_at, uzMalDovolenku: uzDovolenka, neskorsie: neskorsie.map((x) => ({ nazov: x.nazov, od: String(x.od).slice(0, 10) })),
+          });
+          if (chyba) return Response.json({ ok: false, error: chyba }, { status: 400 });
+          const staryKoniec = bal.platnost_do!.slice(0, 10);
+          const novyKoniec = posunDniZmrazenia(staryKoniec, dni);
+          const poz = poznamkaZmrazenia(dni, dovod, dnesPraha(), staryKoniec);
+          await DB.prepare("UPDATE balicky SET platnost_do = ?1, poznamka = ?2 WHERE id = ?3")
+            .bind(novyKoniec, (bal.poznamka ? `${bal.poznamka} · ${poz}` : poz).slice(0, 400), id).run();
+          await audit(DB, { action: "balicek-predlzeny", predmet: bal.klient, old: `${bal.nazov} do ${staryKoniec}`, neu: `do ${novyKoniec} · ${poz}`, actor: kto });
+          return Response.json({ ok: true, platnostDo: novyKoniec });
+        }
+
         if (akcia === "ukonci") {
           const id = String(b.id || "");
           const den = denISO(b.den) || "";

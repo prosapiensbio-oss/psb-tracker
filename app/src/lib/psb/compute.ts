@@ -283,6 +283,17 @@ export function sixMClientSet(data: PSBData): Set<string> {
     const posledny = dni.filter((d) => d <= dnes).pop();
     if (posledny && daysBetween(posledny, dnes) <= 62) set.add(klient);
   }
+  // FREEZE (30. 11. 2026): predĺžené předplatné (zranenie, choroba až 8 týždňov)
+  // drží klienta v procese do konca platnosti + mesiac, aj keď začalo dávnejšie
+  // než pred 62 dňami. Bez predĺženia je to to isté okno ako vyššie.
+  const meno = new Map([...set].map((m) => [normName(m), m]));
+  for (const b of data.balickyKokpit || []) {
+    if (b.zruseneAt || b.kotva || !jePredplatne(b.nazov) || !b.platnostDo) continue;
+    const doDna = String(b.platnostDo).slice(0, 10);
+    if (String(b.platnostOd).slice(0, 10) <= dnes && daysBetween(doDna, dnes) <= 31 && !meno.has(normName(b.klient))) {
+      set.add(b.klient); meno.set(normName(b.klient), b.klient);
+    }
+  }
   // Ručná oprava má posledné slovo. Pravidlo hore je správne a zostáva
   // (balíček „S viazanostou" a platba 6 990 Kč SÚ 6M členstvo — Jerry to
   // potvrdil 9. 8. 2026), ale odvodenie je stále len odvodenie: klient si
