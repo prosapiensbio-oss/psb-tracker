@@ -2068,6 +2068,14 @@ export function Workspace({ clients, mena, ktoSom, data, kalUdalosti, buduceTren
               {!polozky.length && <VsetkoVybavene text="Všetko vybavené — náklady sedia a staré zaradenia sú vysvetlené." />}
             </>
           )}
+          {/* ZOŠIT (HOTOVOSŤ) — z uzávierky presunutý sem (Jerry, 30. 11. 2026:
+              „chcem ho presunúť do kontroly peňazí, aby som to mohol robiť na
+              týždennej báze"). Fotka strany, náhľad, zápis aj otázky na
+              zdvojenie; uzávierka už len kontroluje, či je mesiac zapísaný. */}
+          <div id="zosit-hotovost" style={{ marginTop: 18, scrollMarginTop: 12 }}>
+            <NadpisSekcie>Zošit — hotovosť</NadpisSekcie>
+            <Zosit onZapisane={() => void actions?.refresh()} />
+          </div>
           {/* ALZA A NÁKUPY BITCOINOM — z uzávierky presunuté sem (Jerry,
               24. 11. 2026: „budem to robiť na týždennej báze a tu sú aj platby
               za Anthropic"). Nahratie faktúry, rozdelenie položiek a platby
@@ -2158,7 +2166,21 @@ export function Workspace({ clients, mena, ktoSom, data, kalUdalosti, buduceTren
               // banka sa sťahuje sama každú noc a výdavky sa potvrdzujú
               // týždenne v Kontrole peňazí. Zamknúť mesiac s nepotvrdenými
               // výdavkami aj tak nejde (`prekazkyZamku` v App).
-              zosit: <Zosit onZapisane={() => void actions?.refresh()} />,
+              // Zošit sa od 30. 11. 2026 zapisuje každý týždeň v Kontrole
+              // peňazí — tu len odkaz; či je mesiac zapísaný a bez otázok na
+              // zdvojenie, hovorí riadok kroku (`krokyUzavierky` v App).
+              zosit: (
+                <div style={{ fontSize: 12.5, color: C.textMuted, lineHeight: 1.5 }}>
+                  Zošit sa zapisuje každý týždeň v Kontrole peňazí.{" "}
+                  <button onClick={() => {
+                    const idx = zive.findIndex((x) => x.druh === "krok" && x.krok === "kontroly");
+                    if (idx >= 0) setI(idx);
+                    setTimeout(() => document.getElementById("zosit-hotovost")?.scrollIntoView({ behavior: "smooth", block: "start" }), 400);
+                  }} style={{ background: "none", border: "none", padding: 0, color: C.accentLight, cursor: "pointer", fontSize: 12.5, fontFamily: "inherit", textDecoration: "underline" }}>
+                    Otvoriť Kontrolu peňazí →
+                  </button>
+                </div>
+              ),
               otazky: <OtazkyMesiaca mesiac={mk} ja={trenerKroku === "Terezka" ? "terezka" : trenerKroku === "Jerry" ? "jerry" : undefined} />,
               hotovostStav: <KamOdisliCard rezervnyUcet={stavRezervnehoUctu(data.rezervaPrevody || [])} />,
               // Zdroj sa doplní tu, nie o dve obrazovky ďalej (Jerry, 8. 10. 2026).

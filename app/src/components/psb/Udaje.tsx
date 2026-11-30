@@ -79,7 +79,7 @@ export function Udaje({ data, actions, chat, prekazky, kroky, podklady, onNaviga
           Tu ostáva nahrávanie súborov, ktoré inde miesto nemajú (iDoklad,
           Alza, Klienti, cenník, GSC…), a nastavenia. */}
       <div style={{ fontSize: 12, color: C.textMuted, margin: "0 0 10px" }}>
-        Mesačná uzávierka, pohyby z banky a zošit sú vo{" "}
+        Pohyby z banky a zošit sú vo Workspace → Kontrola peňazí, mesačná uzávierka vo{" "}
         {onNavigate
           ? <button onClick={() => onNavigate("workspace", "uzavierka")} style={{ background: "none", border: "none", padding: 0, color: C.accentLight, cursor: "pointer", fontFamily: "inherit", fontSize: 12, textDecoration: "underline" }}>Workspace → Uzávierka mesiaca</button>
           : "Workspace → Uzávierka mesiaca"}.
@@ -330,7 +330,7 @@ export function UploadCard({ data, actions, chat, bezBanky = false, zameranie, m
   // riadku ani potvrdiť.
   const posliFotkyJarvisovi = async (fotky: File[]) => {
     setPdfStav(
-      `${fotky.length === 1 ? "Fotka patrí" : "Fotky patria"} do karty „Zošit — hotovostné platby“ vo Workspace → Uzávierka mesiaca. ` +
+      `${fotky.length === 1 ? "Fotka patrí" : "Fotky patria"} do karty „Zošit — hotovostné platby“ vo Workspace → Kontrola peňazí. ` +
       "Prepíše riadky do tabuľky, kde ich skontroluješ a opravíš, a až potom sa zapíšu.",
     );
   };
@@ -445,7 +445,7 @@ export function UploadCard({ data, actions, chat, bezBanky = false, zameranie, m
           {zameranie
             ? "Typ rozpozná sám; duplicity preskočí, históriu zachová."
             : <>iDoklad, faktúry z Alzy, Klienti, cenník aj ďalšie zdroje. Typ rozpozná sám; duplicity preskočí,
-              históriu zachová. Pohyby z banky a zošit sú vo Workspace → Uzávierka mesiaca.</>}
+              históriu zachová. Pohyby z banky a zošit sú vo Workspace → Kontrola peňazí.</>}
         </div>
       </div>
       {pdfStav && (
@@ -624,7 +624,7 @@ export function UploadCard({ data, actions, chat, bezBanky = false, zameranie, m
           <span>
             <strong style={{ color: C.text }}>Zošit — hotovostné platby</strong>
             {zositStav?.posledny && <span style={{ color: C.accentLight, fontWeight: 500 }}> · {Sk.riadky(zositStav.pocet)}, dáta do {fmtDMY(zositStav.posledny)}</span>}
-            <br /><span style={{ color: C.textDim }}>Odfoť stranu zošita do karty „Zošit — hotovostné platby“ vo Workspace → Uzávierka mesiaca. Bez neho chýba hotovosť, a s ňou časť nákladov aj výplat — mesiac potom vyzerá ziskovejší, než bol.</span>
+            <br /><span style={{ color: C.textDim }}>Odfoť stranu zošita do karty „Zošit — hotovostné platby“ vo Workspace → Kontrola peňazí (každý týždeň). Bez neho chýba hotovosť, a s ňou časť nákladov aj výplat — mesiac potom vyzerá ziskovejší, než bol.</span>
           </span>
         </div>
         <div style={{ fontSize: 12, color: C.textMuted, marginBottom: 5, display: "flex", gap: 8, marginTop: 2 }}>

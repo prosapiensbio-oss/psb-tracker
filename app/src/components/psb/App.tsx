@@ -1489,6 +1489,29 @@ export function PSBApp() {
   }>({ vyplaty: [], nakupy: [], cielSats: null });
   const [btcSatsKlienti, setBtcSatsKlienti] = useState<Record<string, number>>({});
   const [hotovostMesiace, setHotovostMesiace] = useState<Set<string>>(new Set());
+  /**
+   * ZOŠIT V UZÁVIERKE UŽ LEN KONTROLUJE (Jerry, 30. 11. 2026). Zapisuje sa
+   * každý týždeň v Kontrole peňazí; uzávierka sa pýta, či je mesiac zapísaný
+   * (posledný deň zo zošita) a či pri ňom nečakajú otázky na zdvojenie —
+   * tie isté, ktoré ukazuje karta zošita (`/api/zosit`, `najdiZdvojenia`).
+   * `null` = nepodarilo sa overiť; vtedy krok hotový nie je.
+   */
+  const [hotovostPosledny, setHotovostPosledny] = useState<Record<string, string>>({});
+  const [zositOtazky, setZositOtazky] = useState<Record<string, number> | null>({});
+  useEffect(() => {
+    let zivy = true;
+    void fetch("/api/zosit", { credentials: "same-origin" })
+      .then((r) => r.json() as Promise<{ ok?: boolean; podozrenia?: { riadok: { datum: string } }[] }>)
+      .then((j) => {
+        if (!zivy) return;
+        if (!j?.ok) { setZositOtazky(null); return; }
+        const m: Record<string, number> = {};
+        for (const p of j.podozrenia || []) { const k = String(p.riadok?.datum || "").slice(0, 7); if (k) m[k] = (m[k] || 0) + 1; }
+        setZositOtazky(m);
+      })
+      .catch(() => { if (zivy) setZositOtazky(null); });
+    return () => { zivy = false; };
+  }, [hotovostMesiace]);
   // Kedy sa naposledy čítal text webu. Sťahovanie musí spustiť človek (nočná
   // úloha už raz workera zhodila, je to napísané vo wrangler.jsonc), ale
   // PAMÄTAŤ si to nemusí — po mesiaci sa pripomenie samo.
@@ -1962,6 +1985,15 @@ function skupinaFaktur(
         setHotovostMesiace(new Set(
           (j.pohyby || []).filter((x) => x.typ === "hotovosť").map((x) => String(x.datum).slice(0, 7)),
         ));
+        setHotovostPosledny(() => {
+          const m: Record<string, string> = {};
+          for (const x of j.pohyby || []) {
+            if (x.typ !== "hotovosť") continue;
+            const d = String(x.datum).slice(0, 10), k = d.slice(0, 7);
+            if (!m[k] || d > m[k]) m[k] = d;
+          }
+          return m;
+        });
         // Sumy si drží aj React — register z nich robí kontrolu „čo nedorazilo"
         // a „čo nesedí s Excelom". Bez toho by o nich vedel len model.
         setBankaSumy(sumy);
@@ -2586,10 +2618,22 @@ function skupinaFaktur(
       {
         id: "zosit",
         label: "Zošit (hotovosť)",
-        hotovo: hotovostMesiace.has(mk),
-        detail: hotovostMesiace.has(mk) ? "nahratý" : "chýba — nahraj fotku zošita",
+        ...(() => {
+          const posl = hotovostPosledny[mk];
+          const otazok = zositOtazky ? zositOtazky[mk] || 0 : 0;
+          const kedy = posl ? `posledný zápis ${Number(posl.slice(8, 10))}. ${Number(posl.slice(5, 7))}.` : "";
+          const problemy = [
+            hotovostMesiace.has(mk) ? "" : "za mesiac nie je zapísaný ani riadok — zapíš zošit v Kontrole peňazí",
+            otazok ? `${otazok} ${otazok === 1 ? "otázka" : otazok < 5 ? "otázky" : "otázok"} na zdvojenie čaká` : "",
+            zositOtazky === null ? "otázky na zdvojenie sa nedali overiť" : "",
+          ].filter(Boolean);
+          return {
+            hotovo: problemy.length === 0,
+            detail: problemy.length ? [kedy, ...problemy].filter(Boolean).join(" · ") : `zapísaný, ${kedy} — skontroluj, či je to koniec mesiaca`,
+          };
+        })(),
         tab: "workspace",
-        sub: "uzavierka",
+        sub: "kontroly",
       },
       {
         // Alza a nákupy bitcoinom (Jerry, 9. 10. 2026): faktúry nahrané,
@@ -2722,7 +2766,7 @@ function skupinaFaktur(
         })(),
       },
     ];
-  }, [data, clients, bankaSumy, bankaNaPotvrdenie, bankaPohyby, kanalyMesiace, hotovostMesiace, zapisy, registerAll, stavHotovosti, btcBezDokladu, fakturyNezaradene, fakturyMesiaca, fakturyNepotvrdene, btcNakupy, btcNenacitane, btcParovanie]);
+  }, [data, clients, bankaSumy, bankaNaPotvrdenie, bankaPohyby, kanalyMesiace, hotovostMesiace, hotovostPosledny, zositOtazky, zapisy, registerAll, stavHotovosti, btcBezDokladu, fakturyNezaradene, fakturyMesiaca, fakturyNepotvrdene, btcNakupy, btcNenacitane, btcParovanie]);
 
   /**
    * Všetko, čo appka o mesiaci vie, ako text pre mesačnú správu.
