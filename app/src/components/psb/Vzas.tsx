@@ -1006,11 +1006,24 @@ function PersonCard({ pk, idx, onZmena }: { pk: PersonKey; idx: number[]; onZmen
             mesiaci takmer nehýbe — obe patria do tabuľky nižšie, nie na prvý
             pohľad. Posledný uzavretý mesiac je to, čo človek hľadá: koľko
             odrobil a koľko si vzal. */}
-        <div style={{ display: "flex", gap: 20 }}>
+        <div style={{ display: "flex", gap: 20, flexWrap: "wrap", justifyContent: "flex-end" }}>
           <div style={{ textAlign: "right" }}>
             <div style={{ fontSize: 11, color: C.textMuted }}>Hodín {MONTHS[posledny]}</div>
             <div style={{ fontSize: 15, fontWeight: 600, color: C.text, fontVariantNumeric: "tabular-nums" }}>{s.hours[posledny].toFixed(1).replace(".", ",")} h</div>
           </div>
+          {/* NÁROK VEDĽA VÝPLATY (Jerry, 30. 11. 2026: „k týmto číslam ešte nárok,
+              koľko vychádza vrátane hodín navyše"). To isté číslo ako riadok
+              Nárok v tabuľke — fix + (h − prah) × sadzba + hodiny navyše. Pred
+              modelom nárok neexistoval (rovnal sa výplate), vtedy sa nekreslí. */}
+          {c.hasModel[posledny] && (
+            <div style={{ textAlign: "right" }}>
+              <div style={{ fontSize: 11, color: C.textMuted }}>Nárok {MONTHS[posledny]}</div>
+              <div style={{ fontSize: 18, fontWeight: 700, color: C.green, fontVariantNumeric: "tabular-nums" }}>{fmtCZK(c.narok[posledny])}</div>
+              {c.navyse[posledny] > 0 && (
+                <div style={{ fontSize: 10.5, color: C.textDim }}>z toho hodiny navyše {fmtCZK(c.navyse[posledny])}</div>
+              )}
+            </div>
+          )}
           <div style={{ textAlign: "right" }}>
             <div style={{ fontSize: 11, color: C.textMuted }}>Výplata {MONTHS[posledny]}</div>
             <div style={{ fontSize: 18, fontWeight: 700, color: C.text, fontVariantNumeric: "tabular-nums" }}>{fmtCZK(c.poslane[posledny])}</div>
