@@ -297,3 +297,39 @@ describe("slovo sa hľadá na hranici slova", () => {
       .toHaveProperty("dopyt");
   });
 });
+
+describe("pošta, ktorá sa vydáva za Metu (30. 11. 2026)", () => {
+  it("výzva „do 24 hodin“ z falošnej Mety nie je dopyt", () => {
+    // Presne ten mail, ktorý sa 30. 11. 2026 zapísal do Dopytov.
+    const r = naDopyt(sprava({
+      od: "Ads Business Manager <compliance@cannelie.com>",
+      predmet: "Důležité oznámení: Váš účet pro reklamu byl omezen",
+      text: "Při kontrole nedávné reklamní aktivity náš systém zjistil, že váš účet pro reklamu vykazuje známky porušení Zásad reklamy společnosti Meta. Dokončete prosím ověření totožnosti a platebních údajů do 24 hodin od obdržení tohoto oznámení.",
+    }), ["info@prosapiens.cz"], []);
+    expect("preskocene" in r).toBe(true);
+    expect("dopyt" in r).toBe(false);
+  });
+
+  it("modrý odznak ani ochranné známky neprejdú", () => {
+    const odznak = naDopyt(sprava({
+      od: "Meta Business Suite <facebook49@meta-support-skyt.com>",
+      predmet: "Gratulujeme! Vaše stránka splňuje podmínky pro aktivaci modrého odznaku",
+      text: "Pro aktivaci potvrďte identitu do 48 hodin.",
+    }), ["info@prosapiens.cz"], []);
+    expect("dopyt" in odznak).toBe(false);
+    const znamka = naDopyt(sprava({
+      od: "Business Manager <noreplymeta@lermansny.com>",
+      predmet: "Oznámení o kontrole duševního vlastnictví a registrovaných ochranných známek",
+      text: "Vaše stránka má termín 24 hodin na odvolání.",
+    }), ["info@prosapiens.cz"], []);
+    expect("dopyt" in znamka).toBe(false);
+  });
+
+  it("klient, ktorý chce hodinu, prejde ďalej", () => {
+    // Poistka: filter nesmie zhltnúť „mám zájem o hodinu" ani zmienku o Facebooku.
+    const r = naDopyt(sprava({
+      text: "Dobrý den, našel jsem vás na Facebooku a mám zájem o úvodní hodinu. Bolí mě záda.",
+    }), ["info@prosapiens.cz"], []);
+    expect("dopyt" in r).toBe(true);
+  });
+});

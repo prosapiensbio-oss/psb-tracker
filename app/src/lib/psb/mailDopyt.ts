@@ -84,6 +84,30 @@ const OBCHODNE = [
 ];
 
 /**
+ * Pošta, ktorá sa vydáva za Metu, Facebook či banku.
+ *
+ * 30. 11. 2026 sa do Dopytov zapísal mail „Důležité oznámení: Váš účet pro
+ * reklamu byl omezen" (compliance@cannelie.com) — šiesty takýto za tri týždne.
+ * Cez filter prešiel jediným slovom: výzva „do 24 HODIN" sadla na „hodin"
+ * zo zoznamu nižšie, lebo klienti píšu „mám zájem o hodinu".
+ *
+ * Je to tá istá škoda ako pri studenej obchodnej pošte — falošný dopyt zväčší
+ * menovateľ ceny za dopyt skôr, než si ho niekto všimne. Preto sa kontroluje
+ * PRED dopytovými slovami: žiadny človek, ktorý chce tréning, nepíše
+ * o overení totožnosti ani o porušení zásad reklamy.
+ */
+const PODVODNE = [
+  "účet pro reklamu", "reklamní účet", "reklamního účtu", "reklamného účtu",
+  "business manager", "meta business", "ads manager", "modrý odznak", "modry odznak",
+  "porušení zásad", "poruseni zasad", "porušení pravidel", "porušenie zásad",
+  "ověření totožnosti", "overeni totoznosti", "overenie totožnosti",
+  "ověřte svůj účet", "overte svoj účet", "potvrďte identitu", "potvrdte identitu",
+  "platebních údajů", "platebnich udaju", "platobných údajov",
+  "duševního vlastnictví", "ochranných známek", "ochrannych znamek",
+  "bude deaktivován", "deaktivace účtu", "zrušení účtu", "podat odvolání", "odvolat rozhodnutí",
+];
+
+/**
  * Slová, po ktorých je poznať, že píše človek so ZÁUJMOM O TRÉNING.
  *
  * Bez nich sa správa nezapíše — ale objaví sa v zozname „Čo sa nezapísalo",
@@ -280,6 +304,8 @@ export function naDopyt(v: MailVstup, vlastne: string[] = [], ignoruj: string[] 
   const cely = `${v.predmet} ${v.text}`.toLowerCase();
   const obchod = OBCHODNE.find((o) => cely.includes(o));
   if (obchod) return { preskocene: `obchodná ponuka („${obchod}“)` };
+  const podvod = PODVODNE.find((o) => cely.includes(o));
+  if (podvod) return { preskocene: `vydáva sa za Metu alebo banku („${podvod}“)` };
   if (!DOPYT_SLOVA.some((d) => obsahujeSlovo(cely, d))) return { preskocene: "nevyzerá ako dopyt na tréning" };
 
   return {
