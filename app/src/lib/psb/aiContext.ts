@@ -1194,6 +1194,16 @@ export function buildAiContext(
       zoznam: ROCNE_PLATBY.map((p) => ({ id: p.id, nazov: p.nazov, suma: p.suma, pripomenutOd: p.od, termin: p.termin })),
       cakaNaVybavenie: rocneNaZaplatenie(data.platbyPohyby || [], data.anomalyAck || {}).map((s) => ({ id: s.platba.id, nazov: s.platba.nazov, termin: s.platba.termin })),
     },
+    /**
+     * Kniha hodín od 1. 12. 2026 (`kontrolaHodin.ts`): zaplatené = odtrénované.
+     * Len klienti, u ktorých karta ukazuje viac, než bolo zaplatené.
+     */
+    hodinyNesedia: {
+      poznamka: "PREČÍTAJ, NEPOČÍTAJ. Od 1. 12. 2026 platí kontrola: zaplatené hodiny = odtrénované hodiny. Stav k 30. 11. 2026 sa prijal ako správny (aj keď staršie medzery existovali, napr. Martin Vaško 7 nezaplatených tréningov z mája–septembra). Tu sú len klienti, ktorým od 1. 12. karta ukazuje viac hodín, než zaplatili mínus odtrénovali. Prázdny zoznam = všetko sedí.",
+      klienti: clientList
+        .filter((c) => c.kontrolaHodin && c.kontrolaHodin.rozdiel >= 1)
+        .map((c) => ({ meno: c.name, ...c.kontrolaHodin })),
+    },
     dlhyVyplaty: (() => {
       // Dlh trénera voči firme (alebo firmy voči trénerovi) — to isté číslo,
       // aké ukazuje karta „Kam smeruje dlh" v Peniaze → J&T Výplaty. Ráta ho

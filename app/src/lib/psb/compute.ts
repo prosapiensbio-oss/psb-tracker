@@ -2,6 +2,7 @@
 // no browser globals. Reused across every module.
 import { jeTestPostury, nechceHovor } from "./dopytTestPostury";
 import { KOKPIT_OD } from "./sedeniaZKalendara";
+import { kontrolaHodin, nesedia } from "./kontrolaHodin";
 import { klucNezaplateneho, treningyBezBalicka, ukoncenyBalicekKlienta, zostatokBezPtmindera, zostatokKokpitu } from "./zostatokKokpitu";
 import { nazovProduktu } from "./nazvyProduktov";
 import { CENNIK } from "./cennik";
@@ -193,6 +194,8 @@ export type ClientAgg = {
   packageRemainingPtminder?: number | null;
   /** Hodín odtrénovaných nad rámec balíčkov v Kokpite (od 1. 10. 2026). */
   packageNadRamec?: number;
+  /** Kniha hodín od 1. 12. 2026: zaplatené = odtrénované (`kontrolaHodin.ts`). */
+  kontrolaHodin?: import("./kontrolaHodin").KontrolaHodin | null;
   /**
    * Dni od 1. 10. 2026, keď klient trénoval a v Kokpite mu neplatil žiadny
    * balíček. Plní sa len pri zostatku bez zálohy z PTmindera
@@ -812,6 +815,14 @@ export function deriveClients(
       } else if (c.packageTotal > 0) {
         c.packageOdkial = `z archívu — v Kokpite nie je aktívny balíček${c.packageOdkial ? ` (${c.packageOdkial})` : ""}`;
       }
+    }
+    if (dnesPack >= KOKPIT_OD && data.balickyKokpit) {
+      /**
+       * KNIHA HODÍN (od 1. 12. 2026): karta sa s novým balíčkom vynuluje,
+       * kniha nie. Keď karta tvrdí viac hodín, než bolo zaplatené mínus
+       * odtrénované, tréning v medzere medzi balíčkami ušiel (Vaško).
+       */
+      c.kontrolaHodin = kontrolaHodin(data.balickyKokpit, c.name, c.sessions.map((x) => ({ client: c.name, date: x.date, duration: x.duration })), dnesPack, zdarmaDni, nezaplateneBalicky);
     }
 
     /**
@@ -3508,6 +3519,24 @@ export function deriveRegister(
       30,
       // Peniaze: Jarkov dlh je Jerryho, aj keď je klient Terezkin.
       undefined, undefined, { trener: "Jerry" },
+    );
+  }
+
+  /**
+   * ZAPLATENÉ HODINY ≠ ODTRÉNOVANÉ (od 1. 12. 2026, `kontrolaHodin.ts`).
+   * Karta ukazuje viac hodín, než bolo zaplatené mínus odtrénované — tréning
+   * v medzere medzi balíčkami sa nikam nezapočítal. Kľúč nesie rozdiel:
+   * keď pribudne ďalší nezaplatený tréning, je to nová otázka.
+   */
+  for (const c of Object.values(clients)) {
+    const k = c.kontrolaHodin;
+    if (!nesedia(k) || !k) continue;
+    const h = (n: number) => `${Math.round(n * 10) / 10} h`;
+    add(
+      `hodiny|${c.name}|${k.rozdiel}`, "Anomália", "red",
+      `${c.name} — hodiny nesedia o ${h(k.rozdiel)}`,
+      `Od 1. 12.: na začiatku ${h(k.vychodzi)}, zaplatené ${h(k.kupene)}, odtrénované ${h(k.odtrenovane)} → má mať ${h(k.kniha)}. Karta ukazuje ${h(k.karta)}, teda o ${h(k.rozdiel)} viac, než zaplatil.`,
+      20, c.name, `hodiny|${c.name}`,
     );
   }
 
