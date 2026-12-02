@@ -169,6 +169,7 @@ Pravidlo „najprv kruh s Terezkou“ zrušené 5. 11. 2026.
 - **10a14** [ ] Hooky cvičiacich videí (11. 11. 2026): v strizna main dfd02a9. Úvodný záber: rozbor na pozadí (engine/hook_kandidati.py, server/hooky.ts), panel Rozhodnutia → Úvodný záber, prvý strih začne A, voľby do <koreň>/hooky-vyber.jsonl; žiadna farebná karta na snímke 0 (shared/prvaSnimka.ts). Váhy podľa Jerryho výberu 11. 11. (top-1 5→7 z 8, merané na tých istých dátach). Ostáva: prvý ostrý deň, po ~30 voľbách z hooky-vyber.jsonl prepočítať váhy; slabiny: dotyk trénera z 2D, otočenie klipov v ľahu (Jarek 180°), falošná ruka pri tvári pri gardě s činkou, rozbor ~reálny čas.
 - **10a15** [ ] Kontroly Strižne padajú pod záťažou (11. 11.): vitest raz 7 testov v 1 súbore, strážca strih-opravy-k2 / mapa / kalendar / vlozky; pri opakovaní prejdú. Nájsť časovanie a spraviť ich odolné.
 - **10a16** [ ] Réžie z kola Fable v Strižni (18. 11. 2026, vetva rezie-fb, nescommitované): PO Pointa na začiatok, LE Lekcia na plátne (reč), TO Tri okná, OD Otázka, dôkaz, odpoveď (cvičenie); ukážky ~/Desktop/Strizna-ukazky/fable-rezie. **Pridať pre Terezku:** OD na jej videách FP (1. 11., krk) by vzala za odpoveď „Functioneck + regen.trainer“ – rozhodnúť s Terezkou, či OD pre tereza-fp vypnúť, alebo brať odpoveď inak; Terezkine účty réžie FB zatiaľ len kreslia vo svojich farbách. Ostáva aj: Jerry ↻ Aktualizovať a vyskúšať na ostrom strihu; commit a zlúčenie do main.
+- **10a17** [ ] Kvalita obrazu v Strižni (26. 11. 2026, strizna main a56831e): HDR z iPhonu prevedený ako na Macu (npl 180), render v bt709 a snímky JPEG 95 – hotové a overené na kópii dňa 26. 11. Ostáva: (1) video vo vrstve (B-roll, PiP) ide do renderu zo 720p proxy, nie z 1080p podkladu – v hotovom videe je mäkšie; (2) klipy nahraté pred 26. 11. ostávajú v starom bledom prevode, kým sa ich proxy neprerobí (v appke na to nie je tlačidlo; Jerry môže povedať, ktoré dni prerobiť); (3) náhľad v editore je 720p kópia, hotové video je ostrejšie.
 - **10a3** [ ] Výzva (5. 11., strizna main 82c222c): pevný Test postúry preč, výzva z karty v Pláne alebo z briefu, inak otázka v Zverejniť a Bez výzvy. Otvorené: motor ešte robí CTA z reči, keď Jerry „test postúry“ povie; Textár PSB v Kokpite ho stále odporúča pre fázu 2. Ostrý prvý strih s výzvou z plánu neoverený.
 - **10a4** [ ] Vzhľad videí pre Terezku (Jerry 5. 11.: navrhne si sama, základné veci len on). Plán hotový, ~9 dní, menšia verzia ~5; čaká na Jerryho tri odpovede (memy a infografiky áno/nie, môže Jerry prepísať jej vzhľad, zvuky a čiernobiely záber jej alebo jeho) a na /navrhy obrazovky.
 - **10y** [ ] Strižňa, menej strojovosti + konkurencia + Higgsfield (4. 11. 2026, strizna main f50b435, na GitHube, v appke beží od 4. 11. 22:00). Tri kolá kontroly; opravy po 3. kole overené v kóde a testami, nie ďalšou nezávislou kontrolou. Ostáva na Jerrym: (a) pozrieť a vypočuť ukážky naslepo na telefóne, ~/Desktop/Strizna-ukazky/menej-stroja; (b) kľúč z console.higgsfield.ai *(je v ~/.Strizna-tajne od 5. 11.)* a zostatok API, potom jeden obrázok a jedno video naostro (Nano Banana Pro v API nie je, ide Soul V2; kredity predplatného zrejme neplatia); (c) voľba aktívneho slova v štýle psb (nové strihy teraz bez neho); (d) 30 ťahov pera, vlastné zvuky, krátke zoznamy skladieb, Filipova veta k repostom, Terezkine hodnoty účtu. Vedome nepostavené: nápady 11 až 15 z konkurencia.md. Dávka dňa: druhá session vo vetve zj-davka, ešte nie v main.
@@ -1092,3 +1093,76 @@ Mne sa zaškrtávacie políčko v zozname klikom neoznačí, Jerrymu áno.
   dochádzke.
 - Drobnosť: Jarvisova `SCHEMA_DB` nepozná `klient_merania.bolest`,
   `platba_mapovanie` a `platba_nie_klient`.
+
+## Pokles vo vyhľadávaní v novembri — preverené 2. 12. 2026
+
+Zadanie znelo: v Search Console vyzerá november 2026 ako zrútenie (57 klikov
+oproti priemeru ~255, 2 886 zobrazení oproti ~9 770) a CTR sa pritom nezmenil,
+čo vyzerá na technickú príčinu. **Tie čísla neboli z Google, ale z Kokpitu —
+a boli to neúplné čísla za 1.–10. 11.**
+
+Skutočný november z API Search Console (servisný účet Kokpitu):
+**185 klikov, 10 410 zobrazení, CTR 1,78 %, Ø pozícia 5,27.**
+
+### Otvorené
+
+- **Import z Googlu nebeží sám.** `gsc_mesiace`, `gsc_strany`, `gsc_dopyty`,
+  `gsc_zariadenia`, `ga4_mesiace` aj `ga4_strany` majú
+  `MAX(updated_at) = 2026-11-10T19:49:39Z`. Sťah je ručná akcia
+  (`akcia: "stiahni"` v `app/src/routes/api/google.ts:222`) a **ani jeden
+  z 19 cronov v `cron/wrangler.jsonc` ju nevolá.** Marketing tak od 10. 11.
+  rozhoduje z dát, ktoré sa tvária ako celý mesiac. Treba: pustiť sťah
+  v Upload → Google a pridať cron (stačí raz za dva dni).
+- **CTR klesá, hoci pozícia sa zlepšuje — príčina nie je známa.**
+  Po mesiacoch: 4/26 2,42 %, 5/26 2,41 %, 6/26 2,37 %, 7/26 2,96 %,
+  8/26 2,74 %, 9/26 2,77 %, **10/26 2,31 %, 11/26 1,78 %** — pri stabilných
+  zobrazeniach (9,3–10,4 tis.) a zlepšujúcej sa pozícii (6,07 → 5,27).
+  Po týždňoch je prvý zlom v týždni od 21. 9. (2,54 % po 3,33 %) — teda
+  v týždni, keď sa zapínala téma `psb-spready` (23. 9.) — a druhý v týždni
+  od 16. 11. (1,47 %, potom 1,59 %). Druhý pokles je rozsypaný po článkoch
+  s nezmenenou pozíciou, nie na jednej stránke.
+  **Nie je uzavreté.** Čo sa z API nedá zistiť a treba pozrieť v rozhraní:
+  Výkon → Vzhľad vo vyhľadávaní (AI Overviews) a porovnanie úryvkov
+  v SERP pred a po prepnutí témy.
+- **V Search Console nie je odoslaná žiadna sitemapa.** `sitemaps.list` vráti
+  prázdno a `sitemap_index.xml` je „not a submitted or a known sitemap".
+  Nie je to príčina poklesu (sitemapa je v `robots.txt` a stránky sú
+  indexované), ale patrí to odoslať.
+- **PageSpeed sa nemeral od 6. 10. 2026**, takže za november v `web_rychlost`
+  nie je nič. Diera je dočasne zaplnená ručným meraním (nižšie).
+- **Jerryho google účet nemá na property prístup.** Property je typu adresa
+  (`https://www.prosapiens.cz/`), nie doména, a účet, ktorým je Jerry
+  prihlásený v Chrome, v nej nie je používateľom — prístup má len servisný
+  účet Kokpitu (`siteFullUser`). Preto sa Indexovanie → Stránky a Ručné
+  zásahy nedajú otvoriť z prehliadača. Treba sa pridať ako používateľ
+  z účtu, ktorý property vlastní.
+
+### Preverené a čisté (2. 12. 2026)
+
+- `robots.txt` — `User-agent: *`, prázdny `Disallow:`, sitemapa deklarovaná.
+- Päť kľúčových adries (`/`, `/co-je-functional-patterns/`,
+  `/padajici-kolena-dovnitr/`, `/odstavajici-lopatky/`, `/anatomicke-vlaky/`):
+  HTTP 200, `index, follow, max-image-preview:large`, žiadny `X-Robots-Tag`,
+  správny kanonik, Yoast head celý.
+- Indexovanie (URL Inspection API): všetkých päť `verdict=PASS`,
+  `Odesláno a indexováno`, posledný crawl 15.–29. 11. 2026.
+- Výpadok: `web_kontroly` má 32 denných behov 1. 11. – 2. 12. a **ani jeden
+  riadok so stavom `chyba`**. Varovania sú len `reklama:bezi`,
+  `meranie:ticho` a `meranie:zlyhania`.
+- Rýchlosť: tie isté tri stránky ako 6. 10. (mobil) sú dnes **rýchlejšie** —
+  výkon 90/85/88 proti 71/75/82, LCP 3,0–3,2 s proti 3,45–3,6 s. Žiadne
+  spomalenie.
+- Zmeny vo WordPresse v novembri: **žiadny plugin sa neaktualizoval.**
+  Yoast je 25.7 (aktuálna 29.0 a snímka webu z 12. 5. 2026 má tiež 25.7),
+  Site Kit 1.185.0 (aktuálna 1.193.0), Contact Form 7 6.1.6 (aktuálna 6.2.6),
+  WordPress 7.1.5. V téme sa v novembri menil `style.css` (10. 11. 20:45 UTC,
+  naživo je bajt na bajt zhodný s repom) a 25. 11. `app.js` a `formulare.js`.
+- Značkové dopyty neklesli: „sapiens" 14/20 (9/26) → 14/21 (10/26) →
+  15/24 (11/26) klikov/zobrazení.
+
+### Čo sa nedá overiť bez prihlásenia
+
+Ručné zásahy (Manual actions) nemá Search Console v API vôbec. Dáta ich
+vylučujú — pozícia sa zlepšila a zobrazenia stúpli, čo pri ručnom zásahu
+nenastáva — ale potvrdiť sa to dá len v rozhraní:
+`https://search.google.com/search-console/manual-actions?resource_id=https%3A%2F%2Fwww.prosapiens.cz%2F`
