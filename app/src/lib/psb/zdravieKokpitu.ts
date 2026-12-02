@@ -67,6 +67,7 @@ export const MENA_AUTOMATOV: Record<string, string> = {
   "balicky-automaticky": "Automatické balíčky",
   "strazca-vyberu": "Strážca výberov (Peniaze manažér)",
   "kontrola-dat": "Nočná kontrola dát (mená v kalendári a v banke)",
+  "google-stah": "GA4 a Search Console",
 };
 
 /** Všetky automaty, ktoré majú bežať — aby bolo vidieť aj TIE, ktoré mlčia. */

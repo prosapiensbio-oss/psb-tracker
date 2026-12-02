@@ -4,6 +4,7 @@ import { describe, expect, it } from "bun:test";
 
 import { terazPraha } from "./cas";
 import { jeTichyCas } from "./tichyCas";
+import { OCAKAVANE_AUTOMATY } from "./zdravieKokpitu";
 
 /**
  * ROZVRH PLÁNOVAČA.
@@ -74,6 +75,23 @@ describe("rozvrh plánovača", () => {
       expect(jeTichyCas(new Date(`${den}T06:45:00Z`))).toBe(false);
     }
     expect(terazPraha(new Date("2026-12-10T06:45:00Z")).slice(11)).toBe("07:45");
+  });
+
+  /**
+   * Automat, ktorý nie je v `MENA_AUTOMATOV`, v Zdraví Kokpitu NEEXISTUJE —
+   * a keď potom prestane bežať, nikto sa to nedozvie. Presne to sa stalo
+   * sťahu z Googlu: 2. 12. 2026 sa zistilo, že nebežal od 10. 11. a v appke
+   * nebolo kde to vidieť, lebo nemal ani cron, ani riadok v zdraví.
+   *
+   * Menoviek skladaných z premennej (`meta-${akcia}`, `kontrola-webu-${cast}`)
+   * sa tento test nedotkne — tie sú v zozname od začiatku a regexom by sa
+   * nerozbalili. Chytá to, čo sa pridáva najčastejšie: nový automat s menom
+   * napísaným na mieste.
+   */
+  it("každý automat plánovača má riadok v Zdraví Kokpitu", () => {
+    const mena = [...worker.matchAll(/(?:ohlas|zapisBeh)\(env, "([a-z0-9-]+)"/g)].map((m) => m[1]);
+    expect(mena.length).toBeGreaterThan(5);
+    expect(mena.filter((m) => !OCAKAVANE_AUTOMATY.includes(m))).toEqual([]);
   });
 
   it("worker nemá verejnú adresu", () => {
