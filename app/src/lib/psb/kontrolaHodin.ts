@@ -2,17 +2,15 @@
  * ZAPLATENÉ HODINY = ODTRÉNOVANÉ HODINY (od 1. 12. 2026).
  *
  * Jerry, 1. 12. 2026: „zahrajme sa, že všetko sedí… ale odteraz to budeme
- * úpenlivo sledovať." Pozadie: Martin Vaško mal od februára 7 tréningov, za
- * ktoré nikto nezaplatil, a nevidela to žiadna kontrola. Každá sa pýtala
- * „sedí zostatok v tomto balíčku?" a karta klienta pri novom balíčku začína
- * na jeho hodinách — tréning z medzery medzi balíčkami sa tak nikam
- * nezapočíta. Kniha hodín sa nevynuluje nikdy.
+ * úpenlivo sledovať." Zostatok na karte sa pýta len na aktuálny balíček; celok
+ * (zaplatené proti odtrénovanému) nestrážilo nič. Podnet: Martin Vaško má
+ * v záznamoch 49 tréningov a 42 h v balíčkoch, príčina rozdielu je neistá.
  *
  * KNIHA HODÍN: zostatok z karty k 30. 11. 2026 (to je dohoda „všetko
  * sedí") + hodiny ZAPLATENÝCH balíčkov, ktoré začali od 1. 12. − odtrénované
  * hodiny od 1. 12. (bez tréningov zdarma). Doplnenie a prenesené hodiny sa
  * nepripočítavajú: sú to nevyčerpané hodiny, ktoré v knihe už sú — inak by
- * vzniklo presne to, čo Vaškovi v máji (doplnenie 6 h namiesto 1).
+ * doplnenie väčšie, než čo ostalo, prešlo bez povšimnutia.
  *
  * NÁLEZ: karta tvrdí viac hodín, než ukazuje kniha. Opačný smer (kniha viac
  * než karta) je bežný a nehlási sa — hodiny prepadli s platnosťou, alebo bol
@@ -49,7 +47,7 @@ const jeDoplnenie = (b: BalicekPreZostatok) => /^\s*(doplnenie|prenesen)/i.test(
  * preniesli. K 30. 11. aktívny balíček nemal, takže východisko bolo 0 a kniha
  * hlásila 2 h navyše. Uzná sa, čo sa od 1. 12. naozaj prenieslo alebo doplnilo,
  * najviac však toľko, koľko mu z toho balíčka ostalo — doplnenie 6 h z jednej
- * ostávajúcej (Vaško) je ďalej nález.
+ * ostávajúcej je ďalej nález.
  */
 function prenosSpredKnihy(
   balicky: BalicekPreZostatok[], klient: string, sedenia: SedeniePreZostatok[], dnes: string, zadarmo: Set<string>, nezaplatene: Set<string>,

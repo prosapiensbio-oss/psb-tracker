@@ -1199,7 +1199,7 @@ export function buildAiContext(
      * Len klienti, u ktorých karta ukazuje viac, než bolo zaplatené.
      */
     hodinyNesedia: {
-      poznamka: "PREČÍTAJ, NEPOČÍTAJ. Od 1. 12. 2026 platí kontrola: zaplatené hodiny = odtrénované hodiny. Stav k 30. 11. 2026 sa prijal ako správny (aj keď staršie medzery existovali, napr. Martin Vaško 7 nezaplatených tréningov z mája–septembra). Tu sú len klienti, ktorým od 1. 12. karta ukazuje viac hodín, než zaplatili mínus odtrénovali. Prázdny zoznam = všetko sedí.",
+      poznamka: "PREČÍTAJ, NEPOČÍTAJ. Od 1. 12. 2026 platí kontrola: zaplatené hodiny = odtrénované hodiny. Stav k 30. 11. 2026 sa prijal ako správny (staršie rozdiely sa zámerne neriešia; netvrď, kto a koľko mal nezaplatené). Tu sú len klienti, ktorým od 1. 12. karta ukazuje viac hodín, než zaplatili mínus odtrénovali. Prázdny zoznam = všetko sedí.",
       klienti: clientList
         .filter((c) => c.kontrolaHodin && c.kontrolaHodin.rozdiel >= 1)
         .map((c) => ({ meno: c.name, ...c.kontrolaHodin })),

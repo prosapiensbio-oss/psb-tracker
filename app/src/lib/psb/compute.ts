@@ -2498,7 +2498,9 @@ export function deriveAnomalies(
     // Od 30 dní preberá štafetu otázka „Je toto duch?" — obe naraz by boli tá
     // istá výzva dvakrát. A keď je duch potvrdený, nenaháňa sa vôbec: vieme,
     // že odišiel, a „ozvi sa" by bol šum.
-    if ((c.segment === "Anchor" || c.segment === "Stabilný") && days >= 14 && days < 30 && duch !== "ano") {
+    // Kto má zaplatené hodiny, hlási sa bez ohľadu na segment (Jerry, 2. 12. 2026:
+    // ľudia majú zaplatené a neodtrénované — „bude dobre, keď na to budem upozornený").
+    if ((c.segment === "Anchor" || c.segment === "Stabilný" || c.packageRemaining > 0) && days >= 14 && days < 30 && duch !== "ano") {
       // Kto má termín, neprestal chodiť — má pauzu. Notifikácia sa preto
       // NEZOBRAZÍ vôbec.
       //
@@ -2516,7 +2518,7 @@ export function deriveAnomalies(
       // s klientom, appka nemá o dva riadky nižšie pýtať to isté — pripomienku
       // vydá sám záver v deň, na ktorý si ju nastavil.
       if (!odpovedEpizody && !najblizsiTermin(c.name, kal?.udalosti, now) && !zaverKryjeKlienta(data.zavery, c.name, now)) {
-        push(`gone|${c.name}`, days >= 21 ? "red" : "orange", "Nechodí", `${c.name}: ${Sk.dni(days)} bez tréningu (${c.segment}) — ozvi sa`, c.name, undefined, poslednyDen);
+        push(`gone|${c.name}`, days >= 21 ? "red" : "orange", "Nechodí", `${c.name}: ${Sk.dni(days)} bez tréningu${c.packageRemaining > 0 ? ` a má ${c.packageRemaining} zaplatených h` : ` (${c.segment})`} — ozvi sa`, c.name, undefined, poslednyDen);
       }
     }
 
