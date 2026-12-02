@@ -265,7 +265,6 @@ const SEED: [RegExp, string][] = [
   // o nákupy potravín a taxíky.
   [/billa|rohlik|rohlík|lidl|albert|kaufland|tesco|globus|penny|potraviny|drogerie|spajz|spajza/i, MIMO_PNL],
   [/bolt\.|uber|liftago/i, MIMO_PNL],
-  [/výběr z bankomatu|vyber z bankomatu/i, MIMO_PNL],
   // Vklad vlastnej hotovosti na účet. Pred týmto pravidlom zostával bez
   // kategórie a visel medzi nezaradenými, hoci je to len presun.
   [/vklad do bankomatu|vklad hotovosti/i, PRESUN],
@@ -310,8 +309,30 @@ const SEED: [RegExp, string][] = [
  */
 export const MIN_VZOR = 4;
 
+/**
+ * VÝBER Z BANKOMATU SA NEZARAĎUJE SÁM (Jerry, 27. 10. 2026: pri každom sa má
+ * appka opýtať, čo to bolo a kam patrí, bez ohľadu na sumu).
+ *
+ * Rozhodnutie sa dovtedy nepremietlo do ničoho: výber zaraďovali dve naučené
+ * pravidlá na konkrétny bankomat, všeobecnejšie pravidlo z poznámky
+ * („potraviny"), slovo výplata v poznámke aj zabudované „mimo P&L". A vypnúť
+ * pravidlo nestačí — prvé ručné zaradenie ho naučí znova. Preto výber obchádza
+ * odhad CELÝ a nič sa z neho neučí; ostane bez kategórie medzi nezaradenými.
+ * Vklad do bankomatu je iná vec: je to presun a zaraďuje sa ďalej.
+ */
+export function jeVyberZBankomatu(text: string | null | undefined): boolean {
+  const t = String(text || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  return /vyber\s+z\s+bankomatu/.test(t);
+}
+
+/** Smie sa z pohybu naučiť pravidlo? Vzor je protistrana, poznámka len pomáha spoznať výber. */
+export function smieSaNaucit(protistrana: string | null | undefined, poznamka?: string | null): boolean {
+  return String(protistrana || "").trim().length >= MIN_VZOR && !jeVyberZBankomatu(`${protistrana || ""} ${poznamka || ""}`);
+}
+
 /** Kategória z NAUČENÉHO pravidla (bez zabudovaných odhadov); prvé v poradí vyhráva. */
 export function kategoriaZPravidiel(text: string, pravidla: { vzor: string; kategoria: string }[] = []): string {
+  if (jeVyberZBankomatu(text)) return "";
   /**
    * POZNÁMKA „TERKA VÝPLATA" PREBIJE OBCHOD (Jerry, 24. 11. 2026). Bolt 169 Kč
    * s poznámkou „Terka Výplata" padol Jerrymu, lebo pravidlo „bolt" stálo
@@ -329,6 +350,9 @@ export function kategoriaZPravidiel(text: string, pravidla: { vzor: string; kate
 }
 
 export function odhadniKategoriu(text: string, pravidla: { vzor: string; kategoria: string }[] = []): string {
+  // Výber z bankomatu nezaradí ani pravidlo, ani zabudovaný odhad („jerry",
+  // „potraviny" v poznámke) — vždy sa pýta.
+  if (jeVyberZBankomatu(text)) return "";
   // Naučené pravidlá majú prednosť pred zabudovanými — Jerry vie lepšie.
   const zPravidla = kategoriaZPravidiel(text, pravidla);
   if (zPravidla) return zPravidla;

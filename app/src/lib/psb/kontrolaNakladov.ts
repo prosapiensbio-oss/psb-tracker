@@ -1,5 +1,5 @@
 import { dnesPraha } from "./cas";
-import { MIN_VZOR } from "./fio";
+import { jeVyberZBankomatu, MIN_VZOR } from "./fio";
 // Náklad, ktorý zmizol — a nezhoda s Excelom.
 //
 // Všetky doterajšie kontroly appky sa pozerajú na to, ČO V DÁTACH JE: klient,
@@ -140,6 +140,8 @@ const textPohybu = (p: PohybNaKontrolu) => `${p.protistrana || ""} ${p.poznamka 
 /** To isté poradie a tá istá podmienka ako `odhadniKategoriu` — vyhráva prvé. */
 function vitaznePravidlo(p: PohybNaKontrolu, pravidla: PravidloNaKontrolu[]): PravidloNaKontrolu | undefined {
   const t = textPohybu(p);
+  // Výber z bankomatu sa pravidlom nezaraďuje (27. 10. 2026), tak sa ním ani nesúdi.
+  if (jeVyberZBankomatu(t)) return undefined;
   return pravidla.find((r) => r.vzor && r.vzor.trim().length >= MIN_VZOR && r.kategoria && t.includes(r.vzor.toLowerCase()));
 }
 

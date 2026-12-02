@@ -4,7 +4,7 @@ import { audit, jeZamknuty, zamknuteMesiace } from "../../lib/psb/audit.server";
 import { currentUser, isAuthed, unauthorized } from "../../lib/psb/auth.server";
 import { bindings } from "../../lib/bindings.server";
 import { jeOdPlanovaca } from "../../lib/psb/cronToken.server";
-import { fioKluc, MIN_VZOR, parseFio, type FioRiadok } from "../../lib/psb/fio";
+import { fioKluc, parseFio, smieSaNaucit, type FioRiadok } from "../../lib/psb/fio";
 import { jeKategoriaPrijmu } from "../../lib/psb/kategoriePrijmov";
 import { dnesPraha } from "../../lib/psb/cas";
 import { chybaOdpovede, pohybyZOdpovede, urlNove, urlObdobie, zostatokNaZapis, zostatokZOdpovede, type FioOdpoved } from "../../lib/psb/fioApi";
@@ -455,7 +455,8 @@ export const Route = createFileRoute("/api/fio")({
           for (const r of riadky) {
             const vzor = (r.protistrana || "").trim();
             // Z príjmu sa pravidlo neučí — pravidlá zaraďujú len výdavky.
-            if (vzor.length >= MIN_VZOR && r.kategoria && r.suma < 0) naucene.set(vzor.toLowerCase(), r.kategoria);
+            // Výber z bankomatu sa neučí (smieSaNaucit) — pri každom sa pýta.
+            if (smieSaNaucit(vzor, r.poznamka) && r.kategoria && r.suma < 0) naucene.set(vzor.toLowerCase(), r.kategoria);
           }
           // Zlyhaný zápis pravidla sa NESMIE prehltnúť: DELETE+INSERT s tichým
           // catch znamenal, že keď DELETE prešiel a INSERT padol, naučené
@@ -566,12 +567,12 @@ export const Route = createFileRoute("/api/fio")({
           const kedy = new Date().toISOString();
           // Po kúskoch ako pri potvrdení — krok späť musí vedieť vrátiť aj
           // hromadné potvrdenie nad stovkou riadkov (limit D1).
-          const rs: { dedup_key: string; date: string; category: string | null; counterparty: string | null }[] = [];
+          const rs: { dedup_key: string; date: string; category: string | null; counterparty: string | null; note: string | null }[] = [];
           for (const kus of poKusoch(stav.map((x) => x.kluc))) {
             const r = await DB.prepare(
-              `SELECT dedup_key, date, category, counterparty FROM fio_transactions WHERE dedup_key IN (${kus.map((_, i) => `?${i + 1}`).join(",")})`,
+              `SELECT dedup_key, date, category, counterparty, note FROM fio_transactions WHERE dedup_key IN (${kus.map((_, i) => `?${i + 1}`).join(",")})`,
             ).bind(...kus).all();
-            rs.push(...((r.results || []) as { dedup_key: string; date: string; category: string | null; counterparty: string | null }[]));
+            rs.push(...((r.results || []) as { dedup_key: string; date: string; category: string | null; counterparty: string | null; note: string | null }[]));
           }
           const podla = new Map(rs.map((x) => [x.dedup_key, x]));
           const prikazy = [];
@@ -584,7 +585,7 @@ export const Route = createFileRoute("/api/fio")({
               .bind(x.kluc, x.kategoria, x.potvrdene ? kedy : null, x.potvrdene ? kto : null));
             vratene++;
             const vzor = String(riadok.counterparty || "").trim().toLowerCase();
-            if ((riadok.category || "") !== x.kategoria && vzor.length >= MIN_VZOR) {
+            if ((riadok.category || "") !== x.kategoria && smieSaNaucit(vzor, riadok.note)) {
               prikazy.push(DB.prepare("DELETE FROM vzas_rules WHERE text_pattern = ?1 AND created_by = 'uprava'").bind(vzor));
               if (x.kategoria) {
                 prikazy.push(DB.prepare(
@@ -648,22 +649,24 @@ export const Route = createFileRoute("/api/fio")({
             // Keď sa protistrany nedajú prečítať, nenaučí sa nič — a povie sa
             // to (prázdny zoznam by vyzeral ako „nebolo sa čo učiť“).
             const rs = await DB.prepare(
-              `SELECT dedup_key, counterparty FROM fio_transactions WHERE dedup_key IN (${otazniky})`,
+              `SELECT dedup_key, counterparty, note FROM fio_transactions WHERE dedup_key IN (${otazniky})`,
             ).bind(...kluce).all().catch(() => {
               if (zmeny.some((z) => z.kategoria && !jeKategoriaPrijmu(String(z.kategoria)))) pravidlaZlyhane.push("(protistrany sa nedali prečítať)");
               return { results: [] as Record<string, unknown>[] };
             });
             const podlaKluca = new Map(
-              (rs.results as Record<string, unknown>[]).map((r) => [String(r.dedup_key), String(r.counterparty || "")]),
+              (rs.results as Record<string, unknown>[]).map((r) => [String(r.dedup_key), { protistrana: String(r.counterparty || ""), poznamka: String(r.note || "") }]),
             );
             const naucene = new Map<string, string>();
             for (const z of zmeny) {
               const kat = String(z.kategoria || "");
-              const vzor = (podlaKluca.get(String(z.kluc || "")) || "").trim();
+              const zdroj = podlaKluca.get(String(z.kluc || ""));
+              const vzor = (zdroj?.protistrana || "").trim();
               // Prázdna kategória pravidlo neruší, len sa neučí — vyprázdnenie
               // je „neviem", nie „patrí nikam".
               // Kategória príjmu (loptička…) sa neučí — pravidlá sú pre výdavky.
-              if (kat && !jeKategoriaPrijmu(kat) && vzor.length >= MIN_VZOR) naucene.set(vzor.toLowerCase(), kat);
+              // Výber z bankomatu sa neučí (smieSaNaucit) — pri každom sa pýta.
+              if (kat && !jeKategoriaPrijmu(kat) && smieSaNaucit(vzor, zdroj?.poznamka)) naucene.set(vzor.toLowerCase(), kat);
             }
             const kedy = new Date().toISOString();
             for (const [vzor, kategoria] of naucene) {
