@@ -284,6 +284,29 @@ const metricoolMesiac = (env: Env, mesiac: string) =>
     }),
   );
 
+/**
+ * GA4 a Search Console (2. 12. 2026).
+ *
+ * Dovtedy to bola JEDINÁ ručná akcia bez cronu a naposledy prešla 10. 11.
+ * Riadok bežiaceho mesiaca v `gsc_mesiace` tak držal prvých desať dní
+ * a tváril sa ako celý mesiac — a pri rozpoltenom mesiaci klesnú kliky aj
+ * zobrazenia v rovnakom pomere, takže CTR zostane a nič nevyzerá podozrivo.
+ * Z toho vyšiel „pokles viditeľnosti" na 57 klikov, kde ich naozaj bolo 185.
+ *
+ * Beží po rannej dávke (4:30), nie pred ňou: notifikácie z nej nič z Googlu
+ * nečítajú a Google dáva čísla s dvojdňovým odstupom, tak na ne netreba čakať.
+ * Vlastný spúšťač — 18 mesiacov a vyše tisíc riadkov do D1 je ťažká práca
+ * a tá patrí do vlastnej požiadavky (limit CPU, 29. 8. 2026).
+ */
+const googleStah = (env: Env) =>
+  env.KOKPIT.fetch(
+    new Request("https://kokpit.prosapiensbio.workers.dev/api/google", {
+      method: "POST",
+      headers: { "x-cron-token": env.KAL_CRON_TOKEN, "content-type": "application/json" },
+      body: JSON.stringify({ akcia: "stiahni", mesiacov: 18 }),
+    }),
+  );
+
 /** Mesiac v Prahe (RRRR-MM), s posunom o n mesiacov. */
 const mesiacPraha = (n = 0) => {
   const d = new Date(new Date().toLocaleString("en-US", { timeZone: "Europe/Prague" }));
@@ -349,6 +372,10 @@ export default {
     // v dvoch voľných oknách — 3:15 a 5:00 — namiesto xx:30.
     if (event.cron === "30 0-2,6-23 * * *" || event.cron === "15 3 * * *" || event.cron === "0 5 * * *") {
       ctx.waitUntil(ohlas(env, "kalendar", zavolaj(env, "/api/kalendar?cron=1&dobeh=1")));
+      return;
+    }
+    if (event.cron === "35 4 * * *") {  // 06:35 v lete, 05:35 v zime — po rannej dávke
+      ctx.waitUntil(ohlas(env, "google-stah", googleStah(env)));
       return;
     }
     if (event.cron === "40 4 * * *") {  // 06:40 v lete, 05:40 v zime — po kontrole webu a reklamách
@@ -519,6 +546,15 @@ export default {
         out.push(`${akcia}: ${r.status} ${(await r.text()).slice(0, 200)}`);
       }
       return new Response(out.join("\n"), { status: 200 });
+    }
+    // `?google=1` stiahne GA4 a Search Console hneď — na overenie bez čakania na ráno.
+    if (q.get("google") === "1") {
+      let text = "";
+      await ohlas(env, "google-stah", googleStah(env).then(async (r) => {
+        text = `${r.status} ${(await r.clone().text()).slice(0, 400)}`;
+        return r;
+      }));
+      return new Response(`Google: ${text}`, { status: 200 });
     }
     if (q.get("btc") === "1") {
       let text = "";

@@ -4,6 +4,7 @@ import type { D1Database } from "@cloudflare/workers-types";
 import { audit } from "../../lib/psb/audit.server";
 import { currentUser, isAuthed, unauthorized } from "../../lib/psb/auth.server";
 import { bindings } from "../../lib/bindings.server";
+import { jeOdPlanovaca } from "../../lib/psb/cronToken.server";
 import { dnesPraha } from "../../lib/psb/cas";
 import {
   ga4Mesiace, ga4Strany, gscMesiace, gscRebricek, normProperty, normSite, odKedy, zariadenia,
@@ -91,12 +92,18 @@ export const Route = createFileRoute("/api/google")({
       },
 
       POST: async ({ request }) => {
-        if (!(await isAuthed(request))) return unauthorized();
+        // Nočný sťah ide z plánovača kokpit-cron s tokenom a smie LEN sťahovať:
+        // `uloz-kluc` a `uloz-ciele` prepisujú servisný účet a adresu webu,
+        // a to nie je práca, ktorú má robiť automat.
+        const cronToken = (bindings() as { KAL_CRON_TOKEN?: string }).KAL_CRON_TOKEN || "";
+        const odPlanovaca = jeOdPlanovaca(request, cronToken);
+        if (!odPlanovaca && !(await isAuthed(request))) return unauthorized();
         const { DB } = bindings();
         if (!DB) return Response.json({ ok: false, error: "no_db" }, { status: 500 });
         let b: Record<string, unknown>;
         try { b = (await request.json()) as Record<string, unknown>; }
         catch { return Response.json({ ok: false, error: "bad_request" }, { status: 400 }); }
+        if (odPlanovaca && b.akcia !== "stiahni") return unauthorized();
 
         try {
           if (b.akcia === "uloz-kluc") {
@@ -337,7 +344,7 @@ export const Route = createFileRoute("/api/google")({
             if (!hlasky.length && !chyby.length) {
               return Response.json({ ok: false, error: "Nie je zadané ani GA4 property, ani adresa webu." }, { status: 400 });
             }
-            await audit(DB, { action: "import", predmet: "google", neu: hlasky.join(", ") || "nič", actor: await currentUser(request) || undefined });
+            await audit(DB, { action: "import", predmet: "google", neu: hlasky.join(", ") || "nič", actor: odPlanovaca ? "kokpit-cron" : (await currentUser(request)) || undefined });
             return Response.json({
               ok: true,
               sprava: `Stiahnuté — ${hlasky.join(", ") || "nič"}.${chyby.length ? ` Nepodarilo sa: ${chyby.join(" ")}` : ""}`,
