@@ -1318,12 +1318,7 @@ export const monthKeyOf = (i: number) => VZAS_MONTHS[i];
 // Otázka „pribudol alebo odišiel niekto z klientov" vypadla: appka to vie
 // z fluktuácie a Jerry bol nútený prepisovať fakt, aby sa dostal k dôvodu.
 // Dôvody odchodov sa pýtajú tam, kde tí ľudia sú — vo Fluktuácii, po jednom.
-export const MONTH_QUESTIONS: { id: string; q: string }[] = [
-  { id: "stalo", q: "Čo zásadné sa tento mesiac stalo?" },
-  { id: "jednorazove", q: "Čo z tržieb aj výdavkov bolo jednorazové a čo sa bude opakovať?" },
-  { id: "rozhodnutia", q: "Čo sme sa tento mesiac rozhodli zmeniť — a čo to zatiaľ urobilo?" },
-  { id: "buduci", q: "Čo prechádza do ďalšieho mesiaca?" },
-];
+// Od 2. 12. 2026 sú otázky v `otazkyMesiaca.ts` (nové od mesiaca 2026-11).
 // Every question is answered by both founders; the answers live under
 // "<id>__jerry" / "<id>__terezka" in the same JSON blob.
 export const answerKey = (base: string, person: PersonKey) => `${base}__${person}`;

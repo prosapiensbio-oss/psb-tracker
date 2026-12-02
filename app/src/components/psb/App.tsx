@@ -1,3 +1,4 @@
+import { chybajuOdpovede, nazovOdpovede, predoslyMesiac } from "../../lib/psb/otazkyMesiaca";
 import { mzdoveHodiny } from "../../lib/psb/mzdoveHodiny";
 import { jeNehmotny } from "../../lib/psb/fakturaRiadky";
 import { oznam, pocuvaj } from "../../lib/psb/obnovaSignal";
@@ -2572,9 +2573,9 @@ function skupinaFaktur(
      * zavreli mesiac aj za ňu. Odpovede sú pritom po ľuďoch
      * (`<otázka>__jerry`, `<otázka>__terezka`) — stačilo ich spočítať zvlášť.
      */
-    const odpovedalKto = (kto: string) => Object.entries(z?.answers || {})
-      .some(([k2, v]) => k2.endsWith(`__${kto}`) && String(v).trim());
-    const chybaju = (["jerry", "terezka"] as const).filter((kto) => !odpovedalKto(kto));
+    // Od 11/2026 každý zodpovie všetky svoje otázky („nič" je jeden klik).
+    const chybaju = (["jerry", "terezka"] as const)
+      .filter((kto) => chybajuOdpovede(mk, kto, z?.answers, zapisy.mesiace?.[predoslyMesiac(mk)]?.answers).length > 0);
     const odpovedane = Object.values(z?.answers || {}).filter((v) => String(v).trim()).length;
     const nevybavene = registerAll.filter((r) => r.key.includes(mk) && !r.acked && r.category !== "Zápis");
     /**
@@ -3009,7 +3010,7 @@ function skupinaFaktur(
     const odpText = Object.entries(odp).filter(([, v]) => String(v).trim());
     if (odpText.length) {
       r.push("", "== ODPOVEDE NA OTÁZKY MESIACA ==");
-      for (const [otazka, v] of odpText) r.push(`- ${otazka}: ${String(v).trim()}`);
+      for (const [otazka, v] of odpText) r.push(`- ${nazovOdpovede(otazka)}: ${String(v).trim()}`);
     }
 
     const stara = zapisy.mesiace?.[mk]?.note;

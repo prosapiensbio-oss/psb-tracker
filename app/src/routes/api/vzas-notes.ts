@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 
 import { jeMesiac } from "../../lib/psb/format";
 import { isAuthed, unauthorized } from "../../lib/psb/auth.server";
+import { slubyNaOverenie } from "../../lib/psb/otazkyMesiaca";
 import { bindings } from "../../lib/bindings.server";
 
 export type MonthNote = { month: string; note: string; answers: Record<string, string>; updatedAt?: string };
@@ -57,14 +58,31 @@ export const Route = createFileRoute("/api/vzas-notes")({
         if (note.length > 8000 || answersJson.length > 12000) {
           return Response.json({ ok: false, error: "too_large", poznamka: note.length, odpovede: answersJson.length }, { status: 413 });
         }
-        await DB.prepare(
+        const kedy = new Date().toISOString();
+        const zapis = DB.prepare(
           `INSERT INTO vzas_month_notes (month, note, answers, updated_by, updated_at)
            VALUES (?,?,?,?,?)
            ON CONFLICT(month) DO UPDATE SET note=excluded.note, answers=excluded.answers,
              updated_by=excluded.updated_by, updated_at=excluded.updated_at`,
         )
-          .bind(month, note, answersJson, body.actor ?? null, new Date().toISOString())
-          .run();
+          .bind(month, note, answersJson, body.actor ?? null, kedy);
+        // Sľub z uzávierky sa pripomenie v svoj deň (`Čas overiť rozhodnutie`).
+        // Jedna dávka s odpoveďou: uložený sľub bez pripomienky by ticho zapadol.
+        // „pripomeň" v dôvode znamená, že ho neumlčí termín v kalendári.
+        // Vyhodnotený sľub sa opätovným uložením neotvára.
+        const sluby = slubyNaOverenie(month, answers).map(({ id, slub }) => slub
+          ? DB.prepare(
+            `INSERT INTO jarvis_zavery (id, datum, tema, zaver, preco, overit, overit_do, stav, created_at)
+             VALUES (?1, ?2, 'uzavierka', ?3, 'pripomeň — sľub z uzávierky mesiaca', ?4, ?5, 'otvoreny', ?6)
+             ON CONFLICT(id) DO UPDATE SET zaver = ?3, overit = ?4, overit_do = ?5,
+               stav = CASE WHEN stav = 'zruseny' THEN 'otvoreny' ELSE stav END`,
+          ).bind(id, kedy.slice(0, 10), slub.zaver, slub.overit, slub.overitDo, kedy)
+          : DB.prepare("UPDATE jarvis_zavery SET stav = 'zruseny' WHERE id = ?1 AND stav = 'otvoreny'").bind(id));
+        try {
+          await DB.batch([zapis, ...sluby]);
+        } catch (e) {
+          return Response.json({ ok: false, error: `Odpovede sa neuložili: ${String(e instanceof Error ? e.message : e).slice(0, 200)}` }, { status: 500 });
+        }
         return Response.json({ ok: true });
       },
     },

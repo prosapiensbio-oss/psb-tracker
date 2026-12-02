@@ -1,3 +1,4 @@
+import { faktMesiaca, NIC, NOVE_OTAZKY_OD, otazkyPre, predoslyMesiac, STAVY_SPLNENIA } from "../../lib/psb/otazkyMesiaca";
 import { NAVYSE } from "../../lib/psb/hodinyNavyse";
 import { PeniazePrehlad } from "./PeniazePrehlad";
 import { DotaznikVysledky } from "./DotaznikVysledky";
@@ -35,7 +36,6 @@ import {
   SALARY,
   SALARY_ERAS,
   SPOLOCNE,
-  MONTH_QUESTIONS,
   SEED_ANSWERS,
   NOVE_CIELE,
   SEED_CIELE,
@@ -2626,10 +2626,19 @@ function MonthNoteRow({ mi, colSpan, notes, onSaved, kotva, ja }: {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const devs = useMemo(() => monthDeviations(mi), [mi]);
+  const predosle = notes[predoslyMesiac(key)]?.answers;
+  const fakt = useMemo(() => {
+    if (mi < 1) return "";
+    const p = pnlCalc();
+    const h = (i: number) => PEOPLE.reduce((a, pk) => a + (SALARY[pk].hours[i] || 0), 0);
+    return faktMesiaca({ prijmy: [p.prijmy[mi] || 0, p.prijmy[mi - 1] || 0], zisk: [p.hrubyZisk[mi] || 0, p.hrubyZisk[mi - 1] || 0], hodiny: [h(mi), h(mi - 1)] });
+  }, [mi, notes]);
 
   const save = async () => {
     setSaving(true);
-    const ok = await saveMonthNote(key, note, answers);
+    // Kto píše len za seba, posiela len svoje — inak by stará kópia prepísala novšiu odpoveď druhého.
+    const moje = ja ? Object.fromEntries(Object.entries(answers).filter(([kk]) => kk.endsWith(`__${ja}`))) : answers;
+    const ok = await saveMonthNote(key, note, moje);
     if (ok) {
       oznam("zapisy");
       dotknute.current = false;
@@ -2655,34 +2664,68 @@ function MonthNoteRow({ mi, colSpan, notes, onSaved, kotva, ja }: {
         <div style={{ fontSize: 11, fontWeight: 700, color: C.accent, textTransform: "uppercase", letterSpacing: 0.8, marginBottom: 9 }}>Otázky na tento mesiac</div>
 
         <div style={{ display: "grid", gap: 12, marginBottom: 14 }}>
-          {MONTH_QUESTIONS.map((q) => (
-            <div key={q.id}>
-              <div style={{ fontSize: 12, color: C.textMuted, marginBottom: 5 }}>
-                {q.q}
+          {key >= NOVE_OTAZKY_OD && mi > 0 && (
+            <div style={{ fontSize: 12.5, color: C.text, lineHeight: 1.55, padding: "8px 11px", borderRadius: 8, background: mix(C.accent, 8) }}>{fakt}</div>
+          )}
+          {PEOPLE.map((pk) => {
+            const pise = !ja || pk === ja;
+            const otazky = otazkyPre(key, pk, predosle);
+            const ma = Object.keys(answers).some((kk) => kk.endsWith(`__${pk}`) && answers[kk].trim());
+            if (!pise && !ma) return null;
+            const daj = (id: string) => answers[answerKey(id, pk)] ?? "";
+            const nastav = (zmeny: Record<string, string>) => {
+              dotknute.current = true;
+              setAnswers((a) => ({ ...a, ...Object.fromEntries(Object.entries(zmeny).map(([id, v]) => [answerKey(id, pk), v])) }));
+            };
+            const chip = (on: boolean): React.CSSProperties => ({ padding: "4px 11px", borderRadius: 14, fontSize: 12, cursor: "pointer", fontFamily: "inherit", border: `1px solid ${on ? C.accent : C.border}`, background: on ? mix(C.accent, 16) : "transparent", color: on ? C.accentLight : C.textMuted });
+            // Odpovede na otázky, ktoré sa tento mesiac už nepýtajú (rozpísané v starom formulári), sa nestrácajú z očí.
+            const ine = key >= NOVE_OTAZKY_OD ? ["stalo", "jednorazove", "rozhodnutia", "buduci"].filter((id) => daj(id).trim()) : [];
+            return (
+              <div key={pk} style={{ display: "grid", gap: 12 }}>
+                {!ja && <div style={{ fontSize: 12, fontWeight: 700, color: C.text }}>{SALARY[pk].label}</div>}
+                {!pise && <div style={{ fontSize: 11.5, color: C.textDim }}>{SALARY[pk].label} odpovedá:</div>}
+                {otazky.map((q) => {
+                  if (!pise) {
+                    const v = [q.druh === "splnenie" ? daj("splneneStav") : "", daj(q.id), q.druh === "slub" && daj("slubDo") ? `do ${daj("slubDo").slice(8, 10)}. ${daj("slubDo").slice(5, 7)}.` : "", q.druh === "slub" ? daj("slubPodla") : ""].filter((x) => x.trim()).join(" · ");
+                    return v ? <div key={q.id} style={{ fontSize: 12, color: C.textMuted, lineHeight: 1.5, padding: "4px 10px", borderLeft: `2px solid ${mix(C.border, 80)}` }}><span style={{ color: C.textDim }}>{q.q} </span>{v}</div> : null;
+                  }
+                  const nove = key >= NOVE_OTAZKY_OD;
+                  const nic = daj(q.id) === NIC;
+                  return (
+                    <div key={q.id}>
+                      {q.fakt && <div style={{ fontSize: 12, color: C.text, marginBottom: 4 }}>{q.fakt}</div>}
+                      <div style={{ fontSize: 12, color: C.textMuted, marginBottom: 5 }}>{q.q}</div>
+                      {q.druh === "splnenie" && (
+                        <div style={{ display: "flex", gap: 6, marginBottom: 6, flexWrap: "wrap" }}>
+                          {STAVY_SPLNENIA.map((x) => <button key={x} type="button" aria-pressed={daj("splneneStav") === x} onClick={() => nastav({ splneneStav: x })} style={chip(daj("splneneStav") === x)}>{x}</button>)}
+                        </div>
+                      )}
+                      {!nic && (
+                        <textarea
+                          value={daj(q.id)}
+                          onChange={(e) => nastav({ [q.id]: e.target.value })}
+                          rows={daj(q.id).length > 90 ? 3 : 1}
+                          placeholder={q.druh === "slub" ? "Čo urobíš…" : q.druh === "splnenie" ? "Čo to prinieslo, alebo prečo nie…" : ja ? "Tvoja odpoveď…" : SALARY[pk].label}
+                          style={{ ...field, padding: "6px 10px" }} />
+                      )}
+                      {q.druh === "slub" && !nic && (
+                        <div style={{ display: "flex", gap: 8, marginTop: 6, flexWrap: "wrap", alignItems: "center", fontSize: 12, color: C.textMuted }}>
+                          <label>do <input type="date" value={daj("slubDo")} onChange={(e) => nastav({ slubDo: e.target.value })} style={{ ...field, width: "auto", padding: "5px 8px" }} /></label>
+                          <input value={daj("slubPodla")} onChange={(e) => nastav({ slubPodla: e.target.value })} placeholder="podľa čoho spoznáme, že vyšla…" style={{ ...field, flex: "1 1 220px", width: "auto", padding: "6px 10px" }} />
+                        </div>
+                      )}
+                      {nove && q.druh !== "splnenie" && (
+                        <button type="button" aria-pressed={nic} onClick={() => nastav(q.druh === "slub" ? { slub: nic ? "" : NIC, slubDo: "", slubPodla: "" } : { [q.id]: nic ? "" : NIC })} style={{ ...chip(nic), marginTop: 6 }}>
+                          {nic ? "✓ " : ""}nič, čo by stálo za zápis
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+                {ine.map((id) => <div key={id} style={{ fontSize: 12, color: C.textDim, lineHeight: 1.5 }}>predtým napísané: {daj(id)}</div>)}
               </div>
-                {/* Jedno pole na každého, pod sebou; kto je kto, povie šedý
-                    text v poli. Predtým to bol riadkový komentár `//` priamo
-                    v JSX — a ten sa nevykreslí ako komentár, ale ako TEXT.
-                    Visel tak nad každou otázkou v appke. */}
-                <div style={{ display: "grid", gap: 6 }}>
-                  {PEOPLE.map((pk) => ja && pk !== ja ? (
-                    (answers[answerKey(q.id, pk)] ?? "").trim() ? (
-                      <div key={pk} style={{ fontSize: 12, color: C.textMuted, lineHeight: 1.5, padding: "4px 10px", borderLeft: `2px solid ${mix(C.border, 80)}` }}>
-                        <span style={{ color: C.textDim }}>{SALARY[pk].label}: </span>{answers[answerKey(q.id, pk)]}
-                      </div>
-                    ) : null
-                  ) : (
-                    <textarea
-                      key={pk}
-                      value={answers[answerKey(q.id, pk)] ?? ""}
-                      onChange={(e) => { dotknute.current = true; setAnswers({ ...answers, [answerKey(q.id, pk)]: e.target.value }); }}
-                      rows={(answers[answerKey(q.id, pk)] ?? "").length > 90 ? 3 : 1}
-                      placeholder={ja ? "Tvoja odpoveď…" : SALARY[pk].label}
-                      style={{ ...field, padding: "6px 10px" }} />
-                  ))}
-                </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
 
         <div style={{ fontSize: 11, fontWeight: 700, color: C.accent, textTransform: "uppercase", letterSpacing: 0.8, marginBottom: 7 }}>Voľná poznámka</div>

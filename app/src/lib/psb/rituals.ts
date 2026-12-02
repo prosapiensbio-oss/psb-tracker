@@ -12,6 +12,7 @@
 // stále, prestane byť pripomienkou a stane sa tapetou; presne tak zomrel
 // pôvodný zámer týždenných zápisov.
 
+import { chybajuOdpovede, NOVE_OTAZKY_OD, predoslyMesiac } from "./otazkyMesiaca";
 import { mesiacCely, weekKey, weekLabel } from "./format";
 import { denVTyzdniPraha, dnesPraha, mesiacPraha } from "./cas";
 
@@ -230,8 +231,10 @@ export function ritualy(
   // Jerryho odpoveď ju zhasla aj jej. Poznámka nemá autora a uzávierku vedie
   // Jerry, preto ide k nemu; rovnako staré odpovede bez prípony mena.
   const odpovede = Object.entries(zapis?.answers || {}).filter(([, v]) => String(v).trim());
-  const maMesiac = !!(zapis && (ludskaPoznamka || odpovede.some(([k]) => !k.endsWith("__terezka"))));
-  const maMesiacTerezka = odpovede.some(([k]) => k.endsWith("__terezka"));
+  // Od 11/2026 zhasne až celá sada (`chybajuOdpovede`) — to isté, čo zamyká mesiac.
+  const hotovy = (kto: "jerry" | "terezka") => chybajuOdpovede(mk, kto, zapis?.answers, monthNotes[predoslyMesiac(mk)]?.answers).length === 0;
+  const maMesiac = mk >= NOVE_OTAZKY_OD ? hotovy("jerry") : !!(zapis && (ludskaPoznamka || odpovede.some(([k]) => !k.endsWith("__terezka"))));
+  const maMesiacTerezka = mk >= NOVE_OTAZKY_OD ? hotovy("terezka") : odpovede.some(([k]) => k.endsWith("__terezka"));
   // Odpovedať na otázky mesiaca má zmysel až nad úplnými číslami. Kým chýba
   // banka alebo PTminder, odpoveď by sa písala k neúplnému mesiacu a musela by
   // sa prepisovať — pripomienka preto čaká, kým sú doklady nahraté, a dovtedy

@@ -4,6 +4,7 @@ import { jeTestPostury, nechceHovor } from "./dopytTestPostury";
 import { KOKPIT_OD } from "./sedeniaZKalendara";
 import { kontrolaHodin, nesedia } from "./kontrolaHodin";
 import { vynosHodiny } from "./vynosHodiny";
+import { trenerSlubu } from "./otazkyMesiaca";
 import { klucNezaplateneho, treningyBezBalicka, ukoncenyBalicekKlienta, zostatokBezPtmindera, zostatokKokpitu } from "./zostatokKokpitu";
 import { nazovProduktu } from "./nazvyProduktov";
 import { CENNIK } from "./cennik";
@@ -2646,7 +2647,7 @@ export function deriveAnomalies(
       // mechaniku" vybavila Terezka 23. 10.). Bez klienta je to prevádzka,
       // reklama, peniaze — Jerryho. Autora záver nenesie (`chat_id` je prázdne).
       undefined, undefined, undefined,
-      ((meno) => (meno ? { oKom: meno } : { trener: "Jerry" }))(klientVZavere(z, menaKlientov)),
+      ((meno) => (trenerSlubu(z.id) ? { trener: trenerSlubu(z.id)! } : meno ? { oKom: meno } : { trener: "Jerry" }))(klientVZavere(z, menaKlientov)),
     );
   }
 
