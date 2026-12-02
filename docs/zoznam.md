@@ -1106,13 +1106,15 @@ Skutočný november z API Search Console (servisný účet Kokpitu):
 
 ### Otvorené
 
-- **Import z Googlu nebeží sám.** `gsc_mesiace`, `gsc_strany`, `gsc_dopyty`,
-  `gsc_zariadenia`, `ga4_mesiace` aj `ga4_strany` majú
-  `MAX(updated_at) = 2026-11-10T19:49:39Z`. Sťah je ručná akcia
-  (`akcia: "stiahni"` v `app/src/routes/api/google.ts:222`) a **ani jeden
-  z 19 cronov v `cron/wrangler.jsonc` ju nevolá.** Marketing tak od 10. 11.
-  rozhoduje z dát, ktoré sa tvária ako celý mesiac. Treba: pustiť sťah
-  v Upload → Google a pridať cron (stačí raz za dva dni).
+- ~~**Import z Googlu nebeží sám.**~~ **Vybavené 2. 12. 2026.** Sťah prešiel
+  (GA4 16 mesiacov, Search Console 17 mesiacov, 1 597 dopytov, 138 strán,
+  249 stránok webu) a november v `gsc_mesiace` sedí s API na číslo: 185 klikov,
+  10 410 zobrazení. Plánovač ho odvtedy volá sám **o 4:35 UTC** (`35 4 * * *`,
+  po rannej dávke); `/api/google` prijme token plánovača, ale smie ním LEN
+  sťahovať. V Kontrole appky je nový riadok „GA4 a Search Console", takže ďalšie
+  mlčanie bude vidieť — plus test, že každý automat plánovača má v zdraví riadok.
+  **Prvý nočný beh je 3. 12. o 5:35 ráno; dovtedy je overená appková strana,
+  nie samotné spustenie.**
 - **CTR klesá, hoci pozícia sa zlepšuje — príčina nie je známa.**
   Po mesiacoch: 4/26 2,42 %, 5/26 2,41 %, 6/26 2,37 %, 7/26 2,96 %,
   8/26 2,74 %, 9/26 2,77 %, **10/26 2,31 %, 11/26 1,78 %** — pri stabilných
