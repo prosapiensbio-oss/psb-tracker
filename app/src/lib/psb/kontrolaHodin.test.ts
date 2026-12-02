@@ -44,4 +44,21 @@ describe("kniha hodín od 1. 12. 2026", () => {
   it("pred 1. 12. 2026 sa nič nepočíta", () => {
     expect(kontrolaHodin([dec], K, sest, "2026-11-30")).toBeNull();
   });
+
+  // Papiež, 2. 12. 2026: balíček do 27. 11., 3 h ostali, 2 prenesené do nezaplateného decembra.
+  const nov = bal("6h Předplatné", 6, "2026-10-28", "2026-11-27");
+  const novTr = tr("2026-11-02", "2026-11-10", "2026-11-20");
+  it("prenos z balíčka, ktorý skončil pred knihou, nie je nález", () => {
+    const d = bal("6h Předplatné", 8, "2026-12-01", "2026-12-31", { prenesene: 2 });
+    for (const nezapl of [new Set<string>(["test klient|2026-12-01"]), new Set<string>()]) {
+      const k = kontrolaHodin([nov, d], K, [...novTr, ...tr("2026-12-01")], "2026-12-02", new Set(), nezapl);
+      expect(k?.rozdiel).toBe(0);
+    }
+  });
+  it("doplnenie väčšie, než ostalo, sa nahlási (Vaško v máji)", () => {
+    const d = bal("Doplnenie členstva", 6, "2026-12-01", null, { cena: 0 });
+    const k = kontrolaHodin([nov, d], K, novTr, "2026-12-02");
+    expect(k?.karta).toBe(6);
+    expect(k?.rozdiel).toBe(3);
+  });
 });

@@ -43,6 +43,30 @@ export type KontrolaHodin = {
 const den = (s: string) => String(s || "").slice(0, 10);
 const jeDoplnenie = (b: BalicekPreZostatok) => /^\s*(doplnenie|prenesen)/i.test(b.nazov || "") || !!b.kotva;
 
+/**
+ * NEVYČERPANÉ HODINY Z BALÍČKA, KTORÝ SKONČIL TESNE PRED KNIHOU (2. 12. 2026,
+ * Vítězslav Papiež): predplatné mu skončilo 27. 11. s 3 h, od 1. 12. sa 2 z nich
+ * preniesli. K 30. 11. aktívny balíček nemal, takže východisko bolo 0 a kniha
+ * hlásila 2 h navyše. Uzná sa, čo sa od 1. 12. naozaj prenieslo alebo doplnilo,
+ * najviac však toľko, koľko mu z toho balíčka ostalo — doplnenie 6 h z jednej
+ * ostávajúcej (Vaško) je ďalej nález.
+ */
+function prenosSpredKnihy(
+  balicky: BalicekPreZostatok[], klient: string, sedenia: SedeniePreZostatok[], dnes: string, zadarmo: Set<string>, nezaplatene: Set<string>,
+): number {
+  const k = normName(klient);
+  const moje = balicky.filter((b) => normName(b.klient) === k && !b.zruseneAt);
+  const riadne = moje.filter((b) => !jeDoplnenie(b) && den(b.platnostOd) <= DEN_PRED);
+  if (riadne.some((b) => !b.platnostDo || den(b.platnostDo) >= DEN_PRED)) return 0; // aktívny k 30. 11. — je vo východisku
+  const koniec = riadne.filter((b) => !b.ukonceny).map((b) => den(b.platnostDo as string)).sort().pop();
+  if (!koniec) return 0;
+  const ostalo = Math.max(0, zostatokKokpitu(balicky, klient, sedenia, koniec, zadarmo, nezaplatene)?.zostatok ?? 0);
+  const hodinyPrenosu = (b: BalicekPreZostatok) => jeDoplnenie(b) ? b.hodiny || 0 : b.prenesene || 0;
+  const sucet = (od: (d: string) => boolean) => moje.filter((b) => od(den(b.platnostOd))).reduce((n, b) => n + hodinyPrenosu(b), 0);
+  const uzPrenesene = sucet((d) => d >= koniec && d <= DEN_PRED);
+  return Math.min(Math.max(0, ostalo - uzPrenesene), sucet((d) => d >= KNIHA_HODIN_OD && d <= dnes));
+}
+
 export function kontrolaHodin(
   balicky: BalicekPreZostatok[],
   klient: string,
@@ -56,7 +80,8 @@ export function kontrolaHodin(
   const teraz = zostatokKokpitu(balicky, klient, sedenia, dnes, zadarmo, nezaplatene);
   if (!teraz || teraz.pausal) return null;
   const predtym = zostatokKokpitu(balicky, klient, sedenia, DEN_PRED, zadarmo, nezaplatene);
-  const vychodzi = predtym && !predtym.pausal ? predtym.zostatok : 0;
+  let vychodzi = predtym && !predtym.pausal ? predtym.zostatok : 0;
+  vychodzi += prenosSpredKnihy(balicky, klient, sedenia, dnes, zadarmo, nezaplatene);
   let kupene = 0;
   for (const b of balicky) {
     if (normName(b.klient) !== k || b.zruseneAt || jeDoplnenie(b)) continue;
