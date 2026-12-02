@@ -627,7 +627,7 @@ export function KlientStol({ clients, mena, data, kalUdalosti, btcSats, btc, onO
       .map((x) => (Date.now() - Date.parse(x.firstSession)) / (86400000 * 30.44));
     const vztah = dlzky.length ? dlzky.reduce((a, b) => a + b, 0) / dlzky.length : 0;
 
-    const ceny = ostatni.map((x) => x.avgPrice || 0).filter((x) => x > 0);
+    const ceny = ostatni.map((x) => x.vynosHodiny ?? x.avgPrice ?? 0).filter((x) => x > 0);
     const hodinovka = ceny.length ? ceny.reduce((a, b) => a + b, 0) / ceny.length : 0;
 
     return { tempo, zrusene, dochadzka, vztah, hodinovka };

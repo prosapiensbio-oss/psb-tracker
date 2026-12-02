@@ -187,7 +187,7 @@ export function zdravieKlienta(
     (() => {
       // HODINOVKA — jediný riadok, ktorý hovorí o peniazoch. Tiež kontext:
       // nízka hodinovka je skoro vždy zľava, ktorú niekto vedome dal.
-      const h = Math.round(c.avgPrice || 0);
+      const h = Math.round(c.vynosHodiny ?? c.avgPrice ?? 0);
       const p = vstupy.priemery.hodinovka;
       if (!h) {
         return {

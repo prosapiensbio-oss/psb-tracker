@@ -242,6 +242,8 @@ export type PSBData = {
   fakturyNaDalsi?: string[];
   /** Ďalší balíček zaplatený vopred, ešte nevznikol (`dlhyKlientov`, 9. 11. 2026). */
   naDalsiZaplatene?: string[];
+  /** Platby od 1. 12. 2026 staršie než 14 dní, na ktoré niet balíčka (`platbyBezBalicka.ts`). */
+  platbyBezBalicka?: import("./platbyBezBalicka").PlatbaBezBalicka[];
   nezaplateneKokpit?: { klient: string; den: string; cena: number; nazov: string; doplatit?: number }[];
     clientOverrides: Record<string, ClientOverride>;
   anomalyAck: Record<string, AnomalyAck>;

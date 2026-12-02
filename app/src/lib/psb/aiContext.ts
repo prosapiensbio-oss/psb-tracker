@@ -1198,6 +1198,7 @@ export function buildAiContext(
      * Kniha hodín od 1. 12. 2026 (`kontrolaHodin.ts`): zaplatené = odtrénované.
      * Len klienti, u ktorých karta ukazuje viac, než bolo zaplatené.
      */
+    platbyBezBalicka: { poznamka: "PREČÍTAJ, NEPOČÍTAJ. Platby od 1. 12. 2026 staršie než 14 dní, na ktoré niet balíčka. Opačný smer (balíček bez platby) je dlh.", klienti: data.platbyBezBalicka || [] },
     hodinyNesedia: {
       poznamka: "PREČÍTAJ, NEPOČÍTAJ. Od 1. 12. 2026 platí kontrola: zaplatené hodiny = odtrénované hodiny. Stav k 30. 11. 2026 sa prijal ako správny (staršie rozdiely sa zámerne neriešia; netvrď, kto a koľko mal nezaplatené). Tu sú len klienti, ktorým od 1. 12. karta ukazuje viac hodín, než zaplatili mínus odtrénovali. Prázdny zoznam = všetko sedí.",
       klienti: clientList

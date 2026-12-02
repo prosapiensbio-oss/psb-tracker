@@ -3,6 +3,7 @@
 import { jeTestPostury, nechceHovor } from "./dopytTestPostury";
 import { KOKPIT_OD } from "./sedeniaZKalendara";
 import { kontrolaHodin, nesedia } from "./kontrolaHodin";
+import { vynosHodiny } from "./vynosHodiny";
 import { klucNezaplateneho, treningyBezBalicka, ukoncenyBalicekKlienta, zostatokBezPtmindera, zostatokKokpitu } from "./zostatokKokpitu";
 import { nazovProduktu } from "./nazvyProduktov";
 import { CENNIK } from "./cennik";
@@ -196,6 +197,8 @@ export type ClientAgg = {
   packageNadRamec?: number;
   /** Kniha hodín od 1. 12. 2026: zaplatené = odtrénované (`kontrolaHodin.ts`). */
   kontrolaHodin?: import("./kontrolaHodin").KontrolaHodin | null;
+  /** Zaplatené Kč ÷ kúpené hodiny od 1. 10. 2026 (`vynosHodiny.ts`); null = nie je z čoho. */
+  vynosHodiny?: number | null;
   /**
    * Dni od 1. 10. 2026, keď klient trénoval a v Kokpite mu neplatil žiadny
    * balíček. Plní sa len pri zostatku bez zálohy z PTmindera
@@ -822,6 +825,7 @@ export function deriveClients(
        * kniha nie. Keď karta tvrdí viac hodín, než bolo zaplatené mínus
        * odtrénované, tréning v medzere medzi balíčkami ušiel (Vaško).
        */
+      c.vynosHodiny = vynosHodiny(data.balickyKokpit, c.name, nezaplateneBalicky, zdarmaDni);
       c.kontrolaHodin = kontrolaHodin(data.balickyKokpit, c.name, c.sessions.map((x) => ({ client: c.name, date: x.date, duration: x.duration })), dnesPack, zdarmaDni, nezaplateneBalicky);
     }
 
@@ -3522,6 +3526,14 @@ export function deriveRegister(
       // Peniaze: Jarkov dlh je Jerryho, aj keď je klient Terezkin.
       undefined, undefined, { trener: "Jerry" },
     );
+  }
+
+  // PLATBA BEZ BALÍČKA (od 1. 12. 2026, `platbyBezBalicka.ts`) — peniaze sú Jerryho.
+  for (const p of data.platbyBezBalicka || []) {
+    add(`platbanavyse|${p.klient}|${p.suma}`, "Anomália", "orange",
+      `${p.klient} — platba bez balíčka`,
+      `${p.klient}: ${fmtCZK(p.suma)} nemá na čo ísť (posledná platba ${fmtDMY(p.datum)}). Chýba balíček, alebo je platba inému klientovi?`,
+      15, p.klient, `platbanavyse|${p.klient}`, { trener: "Jerry" });
   }
 
   /**

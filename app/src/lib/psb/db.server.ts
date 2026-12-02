@@ -41,6 +41,7 @@ import { FAKTURA_OKNO_DNI } from "./fakturaKlienta";
 import { klientiSCakajucouFakturou } from "./fakturaNaDalsi.server";
 import { citajDohodu } from "./dohodaBalicka";
 import { preneseneZPoznamky } from "./zostatokKokpitu";
+import { platbyBezBalicka } from "./platbyBezBalicka";
 
 const uid = () => crypto.randomUUID();
 
@@ -440,6 +441,18 @@ export async function loadData(DB: D1Database): Promise<PSBData> {
         .map((r) => ({ klient: String(r.klient), datum: String(r.datum || "").slice(0, 10), suma: Number(r.suma_czk) || 0, sposob: String(r.sposob || "") }));
       data.dlhy = polozky;
       data.naDalsiZaplatene = naDalsiZaplatene;
+      data.platbyBezBalicka = platbyBezBalicka(
+        (balickyK.results as any[]).map((r) => ({
+          id: r.id, klient: String(r.klient), nazov: r.nazov, cena: r.cena_czk == null ? null : Number(r.cena_czk),
+          platnostOd: String(r.platnost_od || "").slice(0, 10), zdroj: r.zdroj, zruseneAt: r.zrusene_at || null, poznamka: r.poznamka || null,
+        })),
+        (vlastnePlatby.results as any[]).map((r) => ({
+          id: r.id, klient: String(r.klient), datum: String(r.datum || "").slice(0, 10), suma: Number(r.suma_czk) || 0,
+          zruseneAt: r.zrusene_at || null, vopred: !!r.vopred, sposob: r.sposob,
+        })),
+        dnesPraha(),
+        new Map(viazaneZRiadkov(viazanePl.results || []).filter((x) => x.balicekId && x.platbaId).map((x) => [x.balicekId, x.platbaId] as const)),
+      );
       data.rozporyPtminder = rozporyPtminder;
       /**
        * PENIAZE: PRED ZVOLENÝM MESIACOM PTMINDER, OD NEHO KOKPIT.
