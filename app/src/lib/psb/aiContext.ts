@@ -433,6 +433,9 @@ export function buildAiContext(
       poznamka: "Zdroj: Google Kalendár, rozdiel medzi dvoma stiahnutiami. Sleduje sa od 31. 7. 2026 — na skoršie mesiace odpoveď NEEXISTUJE, nie je to „nula“. Kalendár je predpoveď, kniha platieb je účtovníctvo: objednaná hodina nie je tržba. Obrazovka: Kalendár → Zmeny v kalendári. „zrusenePodlaKlienta“ je hotový rebríček zoradený od najviac zrušení — na otázku „komu najviac“ ber odtiaľ, NEPOČÍTAJ výskyty z riadkov v „zmeny“.",
       zmenyOd: od,
       zruseneSpolu: zrusene.length,
+      // Mesačné počty z toho istého pravidla ako report a prezentácia (4. 12. 2026).
+      zruseneMesacne: data.zruseneMesacne || null,
+      zruseneMesacnePoznamka: "PREČÍTAJ, NEPOČÍTAJ. Zrušené tréningy po mesiacoch pôvodného termínu — to isté číslo ako Uzávierka → Report/Prezentácia, riadok „Zrušené tréningy“. Nerátajú sa presuny („presunuli sme“), chyby v zápise ani staré nespárované záznamy; zmiznutý termín bez vysvetlenia sa ráta. Sleduje sa od 8/2026, skôr údaj neexistuje.",
       zruseneNevysvetlene: zrusene.filter((z) => !z.vysvetlene).length,
       // Rebríček je spočítaný TU, nie z riadkov nižšie. 17. 8. 2026 Jarvis
       // nad 31 riadkami vyhlásil, že najviac zrušení má trojica po troch —

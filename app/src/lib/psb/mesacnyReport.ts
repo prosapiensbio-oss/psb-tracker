@@ -29,6 +29,8 @@ export type MesiacReportu = {
   prestali?: number;
   /** Hodiny úvodných tréningov — mzdové hodiny sú hodiny bez nich (Tréningy → Prehľad). */
   hodinyUvodne?: number;
+  /** Zrušené tréningy (`zruseneTreningy.ts`); chýba pred 8/2026, keď sa nesledovali. */
+  zrusene?: number;
   hodinyJerry?: number;
   hodinyTerezka?: number;
   /** P&L — chýba, keď mesiac v P&L nie je. */
@@ -204,6 +206,7 @@ function spoj(ms: MesiacReportu[], m: string): MesiacReportu {
     dopyty: sucet(ms.map((x) => x.dopyty)),
     prestali: sum("prestali"),
     hodinyUvodne: sum("hodinyUvodne"),
+    zrusene: sum("zrusene"),
     hodinyJerry: sum("hodinyJerry"),
     hodinyTerezka: sum("hodinyTerezka"),
     prijmy: sum("prijmy"),
@@ -329,6 +332,9 @@ export function postavReport(mesiace: MesiacReportu[], ciel: string, druh: "mesi
     hlavne: { hodnota: Math.round(akt.hodiny), jednotka: "hodín", ...protiPriemeru(akt.hodiny, pHodin), seria: seriaMes.map((x) => x.hodiny), popisSerie },
     detail: nn([
       riadok("Odtrénované hodiny", akt.hodiny, h("hodiny"), cele),
+      // Hneď pod hodinami (Jerry, 4. 12. 2026): prezentácia berie prvé štyri
+      // riadky. Menej je lepšie. Presuny a chyby v zápise sa nerátajú.
+      riadok("Zrušené tréningy", akt.zrusene, h("zrusene"), cele, false),
       // To isté číslo ako karta „Mzdové hodiny" v Tréningoch (bez úvodných) —
       // bez neho vyzerali report a Tréningy ako dve rôzne pravdy (9. 10. 2026).
       akt.hodinyUvodne !== undefined

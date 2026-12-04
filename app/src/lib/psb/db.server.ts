@@ -1,4 +1,5 @@
 // Server-only D1 access for the PSB Tracker. All reads/writes hit env.DB.
+import { zruseneMesacne } from "./zruseneTreningy";
 import { nacitajPlanovane } from "./planovanaPonuka.server";
 import { hodinyNavysePoMesiacoch } from "./hodinyNavyse";
 import { REZERVA_CISLO } from "./rezervaOdlozenie";
@@ -568,6 +569,12 @@ export async function loadData(DB: D1Database): Promise<PSBData> {
   // od ktorej naplánovania vznikla ponuka úvodného na to meno alebo telefón.
   const planovane = await nacitajPlanovane(DB).catch((e) => { volitelna("naplánované ponuky")(e); return []; });
   if (planovane.length) data.planovanePonuky = planovane;
+
+  // Zrušené tréningy po mesiacoch (4. 12. 2026) — report, prezentácia aj Jarvis z jedného miesta.
+  const zrusRows = await DB.prepare("SELECT pred, uid, poznamka FROM kal_zmeny WHERE druh = 'zrusene' AND pred >= '2026-08'").all()
+    .then((r) => (r.results || []) as { pred: string | null; uid: string; poznamka: string | null }[])
+    .catch((e) => { volitelna("zrušené tréningy")(e); return null; });
+  if (zrusRows) data.zruseneMesacne = zruseneMesacne(zrusRows);
 
   if (chybySekcii.length) data.chybySekcii = chybySekcii;
   return data;

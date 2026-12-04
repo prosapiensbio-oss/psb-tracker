@@ -1,4 +1,5 @@
 import { chybajuOdpovede, nazovOdpovede, predoslyMesiac } from "../../lib/psb/otazkyMesiaca";
+import { zruseneZaMesiac } from "../../lib/psb/zruseneTreningy";
 import { mzdoveHodiny } from "../../lib/psb/mzdoveHodiny";
 import { jeNehmotny } from "../../lib/psb/fakturaRiadky";
 import { oznam, pocuvaj } from "../../lib/psb/obnovaSignal";
@@ -2816,6 +2817,7 @@ function skupinaFaktur(
         aktivni: terazKlienti.size,
         prestali: [...predKlienti].filter((c) => !terazKlienti.has(c)).length,
         hodinyUvodne: sed.filter((x) => x.sessionType === "UVODNE").reduce((a, x) => a + (x.duration || 60) / 60, 0),
+        zrusene: zruseneZaMesiac(data.zruseneMesacne, mm),
         hodinyJerry: hodinyTrenera("jerry"),
         hodinyTerezka: hodinyTrenera("terez"),
         // Len zakladatelia — `vyplatySpolu` nesie aj Matyášovu mzdu (DPP), a tá je náklad prevádzky.
