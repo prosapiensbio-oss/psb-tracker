@@ -1,4 +1,4 @@
-import { faktMesiaca, NIC, NOVE_OTAZKY_OD, otazkyPre, predoslyMesiac, STAVY_SPLNENIA } from "../../lib/psb/otazkyMesiaca";
+import { chybajuOdpovede, faktMesiaca, NIC, NOVE_OTAZKY_OD, otazkyPre, predoslyMesiac, STAVY_SPLNENIA } from "../../lib/psb/otazkyMesiaca";
 import { NAVYSE } from "../../lib/psb/hodinyNavyse";
 import { PeniazePrehlad } from "./PeniazePrehlad";
 import { DotaznikVysledky } from "./DotaznikVysledky";
@@ -2634,6 +2634,11 @@ function MonthNoteRow({ mi, colSpan, notes, onSaved, kotva, ja }: {
     return faktMesiaca({ prijmy: [p.prijmy[mi] || 0, p.prijmy[mi - 1] || 0], zisk: [p.hrubyZisk[mi] || 0, p.hrubyZisk[mi - 1] || 0], hodiny: [h(mi), h(mi - 1)] });
   }, [mi, notes]);
 
+  // Čo ešte chýba, aby uzávierka nečakala — povie sa pri tlačidle, nie až v kroku.
+  const chyba = (ja ? [ja] : PEOPLE).flatMap((pk) =>
+    chybajuOdpovede(key, pk, answers, predosle).map((x) => (ja ? x : `${SALARY[pk].label}: ${x}`)));
+  const ukazChybu = key >= NOVE_OTAZKY_OD && chyba.length > 0 && (dotknute.current || saved || Object.keys(answers).some((kk) => (ja ? kk.endsWith(`__${ja}`) : true) && answers[kk].trim()));
+
   const save = async () => {
     setSaving(true);
     // Kto píše len za seba, posiela len svoje — inak by stará kópia prepísala novšiu odpoveď druhého.
@@ -2710,8 +2715,8 @@ function MonthNoteRow({ mi, colSpan, notes, onSaved, kotva, ja }: {
                       )}
                       {q.druh === "slub" && !nic && (
                         <div style={{ display: "flex", gap: 8, marginTop: 6, flexWrap: "wrap", alignItems: "center", fontSize: 12, color: C.textMuted }}>
-                          <label>do <input type="date" value={daj("slubDo")} onChange={(e) => nastav({ slubDo: e.target.value })} style={{ ...field, width: "auto", padding: "5px 8px" }} /></label>
-                          <input value={daj("slubPodla")} onChange={(e) => nastav({ slubPodla: e.target.value })} placeholder="podľa čoho spoznáme, že vyšla…" style={{ ...field, flex: "1 1 220px", width: "auto", padding: "6px 10px" }} />
+                          <label>do <input type="date" value={daj("slubDo")} onChange={(e) => nastav({ slubDo: e.target.value })} style={{ ...field, width: "auto", padding: "5px 8px", ...(daj(q.id).trim() && !daj("slubDo") ? { borderColor: C.orange } : {}) }} /></label>
+                          <input value={daj("slubPodla")} onChange={(e) => nastav({ slubPodla: e.target.value })} placeholder="podľa čoho spoznáme, že vyšla…" style={{ ...field, flex: "1 1 220px", width: "auto", padding: "6px 10px", ...(daj(q.id).trim() && !daj("slubPodla").trim() ? { borderColor: C.orange } : {}) }} />
                         </div>
                       )}
                       {nove && q.druh !== "splnenie" && (
@@ -2737,11 +2742,16 @@ function MonthNoteRow({ mi, colSpan, notes, onSaved, kotva, ja }: {
             style={{ padding: "6px 16px", borderRadius: 8, border: `1px solid ${C.accent}`, background: C.accentBg, color: C.accentLight, fontSize: 12.5, fontWeight: 600, cursor: saving ? "default" : "pointer", opacity: saving ? 0.6 : 1 }}>
             {saving ? "Ukladám…" : "Uložiť"}
           </button>
-          {saved && <span style={{ fontSize: 12, color: C.green }}>✓ Uložené</span>}
+          {saved && <span style={{ fontSize: 12, color: chyba.length ? C.orange : C.green }}>✓ Uložené{chyba.length ? " — ale uzávierka ešte čaká" : ""}</span>}
           {existing?.updatedAt && !saved && (
             <span style={{ fontSize: 11, color: C.textDim }}>Naposledy {new Date(existing.updatedAt).toLocaleDateString("sk-SK")}</span>
           )}
         </div>
+        {ukazChybu && (
+          <div style={{ marginTop: 8, fontSize: 12, color: C.orange, lineHeight: 1.55 }}>
+            Ešte chýba{chyba.map((x) => <div key={x}>· {x}</div>)}
+          </div>
+        )}
       </td>
     </tr>
   );

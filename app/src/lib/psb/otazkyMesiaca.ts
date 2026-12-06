@@ -57,15 +57,29 @@ export function otazkyPre(mesiac: string, kto: PersonKey, predosle?: Odpovede): 
   ];
 }
 
-/** Otázky, na ktoré človek ešte neodpovedal. Sľub je zodpovedaný až s dátumom a znakom, že vyšiel. */
+/**
+ * Otázky, na ktoré človek ešte neodpovedal — ako veta, ktorá povie, ČO doplniť.
+ * Sľub je zodpovedaný až s dátumom a znakom, že vyšiel.
+ *
+ * 6. 12. 2026: Terezka sľub napísala bez dátumu, appka ukázala „✓ Uložené"
+ * a krok ďalej čakal na ňu. Holý text otázky nehovoril, že chýba dátum,
+ * a vyzeralo to, že sa nič neuložilo.
+ */
 export function chybajuOdpovede(mesiac: string, kto: PersonKey, odpovede?: Odpovede, predosle?: Odpovede): string[] {
   if (mesiac < NOVE_OTAZKY_OD) return STARE.some((q) => t(odpovede, q.id, kto)) ? [] : ["otázky mesiaca"];
-  return otazkyPre(mesiac, kto, predosle).filter((q) => {
+  const out: string[] = [];
+  for (const q of otazkyPre(mesiac, kto, predosle)) {
     const v = t(odpovede, q.id, kto);
-    if (q.druh === "splnenie") return !t(odpovede, "splneneStav", kto) || !v;
-    if (q.druh === "slub") return v !== NIC && (!v || !jeDatum(t(odpovede, "slubDo", kto)) || !t(odpovede, "slubPodla", kto));
-    return !v;
-  }).map((q) => q.q);
+    if (q.druh === "splnenie") {
+      const stav = t(odpovede, "splneneStav", kto);
+      if (!stav || !v) out.push(`Minulý sľub: ${[!stav ? "klikni Áno / Čiastočne / Nie" : "", !v ? "napíš, čo to prinieslo" : ""].filter(Boolean).join(" a ")}`);
+    } else if (q.druh === "slub") {
+      if (v === NIC) continue;
+      const diery = [!v ? "čo urobíš" : "", !jeDatum(t(odpovede, "slubDo", kto)) ? "do kedy (dátum)" : "", !t(odpovede, "slubPodla", kto) ? "podľa čoho spoznáme, že vyšla" : ""].filter(Boolean);
+      if (diery.length) out.push(`Jedna vec do ďalšieho mesiaca: chýba ${diery.join(", ")}`);
+    } else if (!v) out.push(q.q);
+  }
+  return out;
 }
 
 /** Sľuby z odpovedí ako rozhodnutia na overenie — pripomenú sa v daný deň. `null` = sľub nie je (zruší sa). */
