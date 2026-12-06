@@ -31,6 +31,7 @@ const SLABA = "#6B7A72";
 const LINKA = "#DCE5DF";
 const ZELENA = "#2D7D5A";
 const ZELENA_SVETLA = "#8FBFA6";
+const CERVENA_SVETLA = "#D9A397";
 const RAM = "#141a12";
 
 /** Semafor má farbu AJ slovo — na projektore sa odtiene strácajú. */
@@ -67,21 +68,37 @@ function Blok({ ukaz, children, style }: { ukaz: boolean; children: React.ReactN
   );
 }
 
+/**
+ * STĹPCE S NULOU (6. 12. 2026). Jerry: „prečo je november červený, keď v mínuse
+ * sú aj ďalšie mesiace a tie sú zelené?" Farbu dostával len posledný stĺpec
+ * (podľa semaforu), ostatné boli vždy svetlozelené a mínus rástol zo dna ako
+ * malý plus. Teraz: mínus visí POD nulou a je červený v každom mesiaci; posledný
+ * mesiac sa líši sýtosťou, nie inou farbou.
+ */
 function Stlpce({ seria, popis, farba, vyska = 230 }: { seria: number[]; popis: string[]; farba: string; vyska?: number }) {
   if (seria.length < 2) return null;
   const max = Math.max(...seria, 0);
   const min = Math.min(...seria, 0);
   const rozsah = max - min || 1;
+  const hore = (max / rozsah) * vyska;
+  const dole = (-min / rozsah) * vyska;
   const kc = (n: number) => Math.round(n).toLocaleString("sk-SK").replace(/,/g, " ");
   return (
     <div style={{ display: "flex", alignItems: "flex-end", gap: 14, marginTop: 24 }}>
       {seria.map((v, i) => {
         const posledny = i === seria.length - 1;
+        const minus = v < 0;
+        const plna = minus ? SEM.c.farba : farba;
+        const tlmena = minus ? CERVENA_SVETLA : ZELENA_SVETLA;
+        const vyskaStlpca = Math.max(4, (Math.abs(v) / rozsah) * vyska);
+        const stlpec = <div style={{ height: vyskaStlpca, background: posledny ? plna : tlmena, borderRadius: minus ? "2px 2px 8px 8px" : "8px 8px 2px 2px" }} />;
         return (
           <div key={i} style={{ flex: 1, textAlign: "center" }}>
-            <div style={{ fontSize: 20, color: posledny ? farba : SLABA, fontWeight: posledny ? 700 : 500, fontVariantNumeric: "tabular-nums", marginBottom: 6 }}>{kc(v)}</div>
-            <div style={{ height: Math.max(4, ((v - min) / rozsah) * vyska), background: posledny ? farba : ZELENA_SVETLA, borderRadius: "8px 8px 2px 2px" }} />
-            <div style={{ fontSize: 20, color: posledny ? farba : SLABA, fontWeight: posledny ? 700 : 500, marginTop: 8 }}>{popis[i]}</div>
+            <div style={{ fontSize: 20, color: posledny ? plna : minus ? SEM.c.farba : SLABA, fontWeight: posledny ? 700 : 500, fontVariantNumeric: "tabular-nums", marginBottom: 6 }}>{kc(v)}</div>
+            <div style={{ height: hore, display: "flex", flexDirection: "column", justifyContent: "flex-end" }}>{!minus && stlpec}</div>
+            {min < 0 && <div style={{ height: 2, background: LINKA }} />}
+            {min < 0 && <div style={{ height: dole, display: "flex", flexDirection: "column", justifyContent: "flex-start" }}>{minus && stlpec}</div>}
+            <div style={{ fontSize: 20, color: posledny ? plna : SLABA, fontWeight: posledny ? 700 : 500, marginTop: 8 }}>{popis[i]}</div>
           </div>
         );
       })}
@@ -269,9 +286,10 @@ const Kicker = ({ children }: { children: React.ReactNode }) => (
 const Nadpis = ({ children }: { children: React.ReactNode }) => (
   <h2 style={{ margin: "8px 0 0", fontSize: 56, fontWeight: 800, letterSpacing: "-.02em", lineHeight: 1.1, color: TEXT }}>{children}</h2>
 );
-const Pruh = ({ pct, farba }: { pct: number; farba: string }) => (
-  <div style={{ height: 18, borderRadius: 9, background: LINKA, overflow: "hidden" }}>
+const Pruh = ({ pct, farba, znacka }: { pct: number; farba: string; znacka?: number }) => (
+  <div style={{ position: "relative", height: 18, borderRadius: 9, background: LINKA, overflow: "hidden" }}>
     <div style={{ width: `${Math.max(2, Math.min(100, pct))}%`, height: "100%", background: farba, borderRadius: 9 }} />
+    {znacka !== undefined && znacka < 100 && <div title="strop" style={{ position: "absolute", top: 0, bottom: 0, left: `${znacka}%`, width: 3, background: TEXT, opacity: 0.55 }} />}
   </div>
 );
 const Velke = ({ hodnota, popis, pod, farba }: { hodnota: string; popis: string; pod?: string; farba?: string }) => (
@@ -312,6 +330,10 @@ function PrehladSlajd({ s }: { s: SlajdPrehlad }) {
 function VytazenostSlajd({ s }: { s: SlajdVytazenost }) {
   const r = useRozmer();
   const { p } = s;
+  // Stupnica = strop trénera, pri prekročení jeho hodiny a strop je čiarka.
+  // Predtým bola vždy strop × 1,2 a 120/120 h zaplnilo 83 % pásika
+  // (Jerry, 6. 12. 2026: „prečo je pásik nedokončený, keď je 120/120?").
+  const stupnica = (t: { strop: number; hodiny: number }) => Math.max(1, t.strop, t.hodiny);
   return (
     <div style={{ minHeight: r.obsahH, display: "flex", flexDirection: "column", gap: 24 }}>
       <div><Kicker>Vyťaženosť trénerov</Kicker><Nadpis>{s.nadpis}</Nadpis></div>
@@ -323,7 +345,7 @@ function VytazenostSlajd({ s }: { s: SlajdVytazenost }) {
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 30, fontWeight: 700 }}>
                 <span>{t.kto}</span><span style={{ color: farba }}>{kcP(t.hodiny)} / {kcP(t.strop)} h · {t.pct} %</span>
               </div>
-              <div style={{ margin: "16px 0 10px" }}><Pruh pct={(t.hodiny / (t.strop * 1.2)) * 100} farba={farba} /></div>
+              <div style={{ margin: "16px 0 10px" }}><Pruh pct={(t.hodiny / stupnica(t)) * 100} farba={farba} znacka={(t.strop / stupnica(t)) * 100} /></div>
               <div style={{ fontSize: 20, color: SLABA }}>
                 {t.priemer !== undefined ? `Priemer ${kcP(t.priemer)} h. ` : ""}{t.pct > 100 ? `Nad stropom o ${kcP(t.hodiny - t.strop)} h.` : `Voľných ${kcP(t.strop - t.hodiny)} h.`}
               </div>
