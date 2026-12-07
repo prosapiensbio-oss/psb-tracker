@@ -3430,7 +3430,7 @@ export function deriveRegister(
         // Riadok registra kreslí DETAIL, nie titulok — suma preto patrí na začiatok.
         `Odlož do rezervy ${fmt(zostava)}. ${Math.round(REZERVA_PODIEL * 100)} % z platieb klientov ${fmtDMY(o.od)} – ${fmtDMY(o.do)}: ${teraz.pocet} platieb za ${fmt(teraz.prijate)} → ${fmt(teraz.suma)}.`
           + (dlzne && dlzne.suma > 0 ? ` K tomu neodložené z obdobia ${fmtDMY(dlzne.od)} – ${fmtDMY(dlzne.do)}: ${fmt(dlzne.suma)}.` : "")
-          + (uzOdlozene > 0 ? ` Už odložené: ${fmt(uzOdlozene)}.` : "")
+          + (uzOdlozene > 0 ? ` Už odložené: ${fmt(uzOdlozene)} — toto je doplatok za platby, ktoré sa do obdobia dopísali až po tvojom prevode (spolu ${fmt(zostava / REZERVA_PODIEL)}).` : "")
           + ` Pošli to z hlavného účtu na rezervný účet ${REZERVA_CISLO}/${REZERVA_KOD} — keď to Kokpit v noci uvidí vo výpise, pripomienka zmizne sama.`,
         2,
         "vzas|cashflow",

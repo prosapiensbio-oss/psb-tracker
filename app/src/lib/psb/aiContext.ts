@@ -1170,6 +1170,8 @@ export function buildAiContext(
         prijate: r.prijate,
         pocetPlatieb: r.pocet,
         odlozit: s.zostava,
+        // Drobný doplatok (pod 200 Kč) po prevode sa nepýta zvlášť, pripočíta sa k ďalšiemu termínu.
+        doplatokNaDalsiTermin: s.presunute,
         zaToToObdobie: r.suma,
         neodlozenePredosle: s.dlzne?.suma || 0,
         odlozenePrevodom: odlozeneOd(data.rezervaPrevody || [], o.splatne),
