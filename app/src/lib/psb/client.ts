@@ -165,8 +165,31 @@ export async function saveMonthNote(
   answers: Record<string, string>,
   actor?: string,
 ): Promise<boolean> {
-  const r = await post("/api/vzas-notes", { month, note, answers, actor });
-  return r.ok;
+  return (await saveMonthNoteSDovodom(month, note, answers, actor)).ok;
+}
+
+/**
+ * To isté s DÔVODOM neúspechu (7. 12. 2026: „prečo sa moje odpovede pri
+ * uzávierke neukladajú?"). Pri `false` obrazovka nepovedala nič a človek
+ * nevedel, či sa uložilo. Nehádže — výpadok spojenia je tiež dôvod.
+ */
+export async function saveMonthNoteSDovodom(
+  month: string,
+  note: string,
+  answers: Record<string, string>,
+  actor?: string,
+): Promise<{ ok: boolean; chyba?: string }> {
+  try {
+    const r = await post("/api/vzas-notes", { month, note, answers, actor });
+    if (r.ok) return { ok: true };
+    const text = await r.text().catch(() => "");
+    let chyba = "";
+    try { chyba = String((JSON.parse(text) as { error?: string }).error || ""); } catch { chyba = text.slice(0, 300); }
+    if (r.status === 401) chyba = "Prihlásenie vypršalo — obnov stránku a prihlás sa znova. Rozpísané odpovede ostanú.";
+    return { ok: false, chyba: `HTTP ${r.status}${chyba ? ` — ${chyba}` : ""}` };
+  } catch (e) {
+    return { ok: false, chyba: `Spojenie zlyhalo (${String(e instanceof Error ? e.message : e).slice(0, 120)}). Rozpísané odpovede ostanú, skús Uložiť znova.` };
+  }
 }
 
 export type KpiOverrides = Record<string, Record<string, { lo?: number; hi?: number }>>;

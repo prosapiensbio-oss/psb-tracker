@@ -8,7 +8,7 @@ import { zlucZoznam } from "../../lib/psb/zlucZoznam";
 import { Fragment, useContext, useEffect, useMemo, useState, type ReactNode, useRef } from "react";
 
 import { PlatobneKanaly } from "./PlatobneKanaly";
-import { fetchBtcReserve, fetchMonthNotes, fetchVzasSettings, fetchWeekEntries, saveMonthNote, saveVzasSetting, type BtcReserve, type MonthNote, type WeekEntry } from "../../lib/psb/client";
+import { fetchBtcReserve, fetchMonthNotes, fetchVzasSettings, fetchWeekEntries, saveMonthNoteSDovodom, saveVzasSetting, type BtcReserve, type MonthNote, type WeekEntry } from "../../lib/psb/client";
 import { FinancieObsah } from "./Financie";
 import { objednaneVerzia, monthlyFinance, predictCash, ZONE_HI, type CapacityRow, type ClientAgg, type RegisterItem, type SixMRow } from "../../lib/psb/compute";
 import { fmtCZK, fmtDMY, mesiacCely, monthLabel } from "../../lib/psb/format";
@@ -2639,11 +2639,21 @@ function MonthNoteRow({ mi, colSpan, notes, onSaved, kotva, ja }: {
     chybajuOdpovede(key, pk, answers, predosle).map((x) => (ja ? x : `${SALARY[pk].label}: ${x}`)));
   const ukazChybu = key >= NOVE_OTAZKY_OD && chyba.length > 0 && (dotknute.current || saved || Object.keys(answers).some((kk) => (ja ? kk.endsWith(`__${ja}`) : true) && answers[kk].trim()));
 
+  const [chybaUlozenia, setChybaUlozenia] = useState("");
   const save = async () => {
     setSaving(true);
+    setChybaUlozenia("");
     // Kto píše len za seba, posiela len svoje — inak by stará kópia prepísala novšiu odpoveď druhého.
     const moje = ja ? Object.fromEntries(Object.entries(answers).filter(([kk]) => kk.endsWith(`__${ja}`))) : answers;
-    const ok = await saveMonthNote(key, note, moje);
+    const { ok, chyba: dovod } = await saveMonthNoteSDovodom(key, note, moje);
+    if (!ok) {
+      setChybaUlozenia(dovod || "Neuložilo sa.");
+      // Stopa pre ďalšie pátranie (7. 12. 2026 nebolo z čoho zistiť, čo sa stalo).
+      void fetch("/api/chyba-prehliadaca", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ sprava: `otázky mesiaca ${key} sa neuložili: ${dovod}`, adresa: location.href, sirka: innerWidth, ua: navigator.userAgent }),
+      }).catch(() => {});
+    }
     if (ok) {
       oznam("zapisy");
       dotknute.current = false;
@@ -2742,6 +2752,7 @@ function MonthNoteRow({ mi, colSpan, notes, onSaved, kotva, ja }: {
             style={{ padding: "6px 16px", borderRadius: 8, border: `1px solid ${C.accent}`, background: C.accentBg, color: C.accentLight, fontSize: 12.5, fontWeight: 600, cursor: saving ? "default" : "pointer", opacity: saving ? 0.6 : 1 }}>
             {saving ? "Ukladám…" : "Uložiť"}
           </button>
+          {chybaUlozenia && <span style={{ fontSize: 12, color: C.red }}>✗ Neuložilo sa: {chybaUlozenia}</span>}
           {saved && <span style={{ fontSize: 12, color: chyba.length ? C.orange : C.green }}>✓ Uložené{chyba.length ? " — ale uzávierka ešte čaká" : ""}</span>}
           {existing?.updatedAt && !saved && (
             <span style={{ fontSize: 11, color: C.textDim }}>Naposledy {new Date(existing.updatedAt).toLocaleDateString("sk-SK")}</span>
