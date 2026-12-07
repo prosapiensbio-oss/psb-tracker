@@ -18,7 +18,7 @@ describe("otázky mesiaca od 11/2026", () => {
   });
   it("povie, čo pri sľube chýba (Terezka 6. 12. 2026: bez dátumu)", () => {
     expect(chybajuOdpovede("2026-11", "jerry", { ...hotove, slubDo__jerry: "", slubPodla__jerry: "" }, okt))
-      .toEqual(["Jedna vec do ďalšieho mesiaca: chýba do kedy (dátum), podľa čoho spoznáme, že vyšla"]);
+      .toEqual(["Jedna vec do ďalšieho mesiaca „zavolať DK“: chýba do kedy (dátum), podľa čoho spoznáme, že vyšla"]);
     expect(chybajuOdpovede("2026-11", "terezka", { preco__terezka: NIC, klient__terezka: "x", slub__terezka: NIC, splneneStav__terezka: "Áno" }, okt))
       .toEqual(["Minulý sľub: napíš, čo to prinieslo"]);
   });

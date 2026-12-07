@@ -76,7 +76,10 @@ export function chybajuOdpovede(mesiac: string, kto: PersonKey, odpovede?: Odpov
     } else if (q.druh === "slub") {
       if (v === NIC) continue;
       const diery = [!v ? "čo urobíš" : "", !jeDatum(t(odpovede, "slubDo", kto)) ? "do kedy (dátum)" : "", !t(odpovede, "slubPodla", kto) ? "podľa čoho spoznáme, že vyšla" : ""].filter(Boolean);
-      if (diery.length) out.push(`Jedna vec do ďalšieho mesiaca: chýba ${diery.join(", ")}`);
+      // Sľub sa cituje (7. 12. 2026): Jerry videl „chýba dátum" a myslel, že ide
+      // o jeho sľub, ktorý dátum mal — chýbal pri Terezkinom.
+      const citat = v ? `„${v.length > 50 ? `${v.slice(0, 50).trim()}…` : v.trim()}“` : "";
+      if (diery.length) out.push(`Jedna vec do ďalšieho mesiaca${citat ? ` ${citat}` : ""}: chýba ${diery.join(", ")}`);
     } else if (!v) out.push(q.q);
   }
   return out;

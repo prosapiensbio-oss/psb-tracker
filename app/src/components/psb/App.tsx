@@ -2728,7 +2728,7 @@ function skupinaFaktur(
         detail: chybaju.length === 0
           ? `${odpovedane} zodpovedaných — obaja`
           : odpovedane > 0
-            ? `${odpovedane} zodpovedaných · čaká sa na ${chybaju.map((x) => `${x === "jerry" ? "Jerryho" : "Terezku"} (${chybajuOdpovede(mk, x, z?.answers, zapisy.mesiace?.[predoslyMesiac(mk)]?.answers).join("; ")})`).join(" a ")}`
+            ? `${odpovedane} zodpovedaných · čaká sa na ${chybaju.map((x) => `${x === "jerry" ? "Jerryho" : "Terezku"} — ${x === "jerry" ? "Jerry" : "Terezka"}: ${chybajuOdpovede(mk, x, z?.answers, zapisy.mesiace?.[predoslyMesiac(mk)]?.answers).join("; ")}`).join(" a ")}`
             : "žiadna odpoveď",
         // Otázky mesiaca žijú vo Výsledky → Mesačné, nie v Peniazoch. Prvá
         // verzia mierila na tabuľku tržieb: správna obrazovka na pohľad, ale
