@@ -91,19 +91,19 @@ export type OdlozenieTeraz = {
   /** Koľko ešte poslať; 0 = nič (aj pred prvým termínom `REZERVA_START`). */
   zostava: number;
   /**
-   * Drobný doplatok po prevode, ktorý sa nepýta zvlášť a pripočíta sa
+   * Doplatok po prevode, ktorý sa nepýta zvlášť a pripočíta sa
    * k najbližšiemu termínu (cez `dlzne`). 0 = nič také.
    */
   presunute: number;
 };
 
 /**
- * DOPLATOK POD TÚTO SUMU ČAKÁ NA ĎALŠÍ TERMÍN (Jerry, 7. 12. 2026: „prečo mám
- * odložiť 75 Kč?"). Prevod 3. 12. bol presný; 6. 12. sa do zošita dopísala
- * hotovosť z 18. 11. a obdobie narástlo o 1 500 Kč. Samostatný prevod 75 Kč je
- * práca navyše — o dva týždne sa pripočíta k ďalšiemu odloženiu.
+ * DOPLATOK PO PREVODE ČAKÁ NA ĎALŠÍ TERMÍN (Jerry, 7. 12. 2026: „prečo mám
+ * odložiť 75 Kč?… kľudne sa ten doplatok urobí pri ďalšej platbe"). Prevod
+ * 3. 12. bol presný; 6. 12. sa do zošita dopísala hotovosť z 18. 11. a obdobie
+ * narástlo o 1 500 Kč. Keď už v termíne niečo odišlo, rozdiel sa nepýta
+ * zvlášť — pripočíta sa k najbližšiemu odloženiu (cez `dlzne`).
  */
-export const REZERVA_DROBNY_DOPLATOK = 200;
 
 export function odlozenieTeraz(
   platby: { date: string; amount: number }[],
@@ -125,8 +125,8 @@ export function odlozenieTeraz(
   const odlozit = spolu > 0 && obdobie.splatne >= REZERVA_START && uzOdlozene < spolu - 1
     ? spolu - Math.max(0, uzOdlozene)
     : 0;
-  const drobny = uzOdlozene > 0 && odlozit > 0 && odlozit < REZERVA_DROBNY_DOPLATOK;
-  return { obdobie, teraz, dlzne, uzOdlozene, zostava: drobny ? 0 : odlozit, presunute: drobny ? odlozit : 0 };
+  const doplatok = uzOdlozene > 0 && odlozit > 0;
+  return { obdobie, teraz, dlzne, uzOdlozene, zostava: doplatok ? 0 : odlozit, presunute: doplatok ? odlozit : 0 };
 }
 
 /**

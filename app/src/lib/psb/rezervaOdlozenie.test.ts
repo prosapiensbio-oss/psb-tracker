@@ -58,7 +58,7 @@ describe("odlozenieTeraz — jedno číslo pre register aj Jarvisa", () => {
   });
 });
 
-describe("drobný doplatok čaká na ďalší termín (7. 12. 2026)", () => {
+describe("doplatok po prevode čaká na ďalší termín (7. 12. 2026)", () => {
   // 3. 12. odišlo 4 529 (5 % z 90 581); 6. 12. pribudla hotovosť 1 500 z 18. 11.
   const platby = [{ date: "2026-11-20", amount: 90581 }, { date: "2026-11-18", amount: 1500 }];
   const prevody = [{ date: "2026-12-03", amount: -4529 }];
@@ -72,7 +72,12 @@ describe("drobný doplatok čaká na ďalší termín (7. 12. 2026)", () => {
     expect(Math.round(r.dlzne?.suma || 0)).toBe(75);
     expect(Math.round(r.zostava)).toBe(575);
   });
-  it("väčší doplatok sa pýta hneď", () => {
-    expect(Math.round(odlozenieTeraz([...platby, { date: "2026-11-25", amount: 10000 }], prevody, {}, "2026-12-07").zostava)).toBe(575);
+  it("aj väčší doplatok počká", () => {
+    const r = odlozenieTeraz([...platby, { date: "2026-11-25", amount: 10000 }], prevody, {}, "2026-12-07");
+    expect(r.zostava).toBe(0);
+    expect(Math.round(r.presunute)).toBe(575);
+  });
+  it("bez prevodu v termíne sa pýta celá suma", () => {
+    expect(Math.round(odlozenieTeraz(platby, [], {}, "2026-12-07").zostava)).toBe(4604);
   });
 });
