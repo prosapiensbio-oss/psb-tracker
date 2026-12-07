@@ -1131,6 +1131,11 @@ export function PSBApp() {
   const [bankaSumy, setBankaSumy] = useState<BankovyMesiac>({});
   /** Výdavky na potvrdenie alebo bez kategórie, po mesiacoch (krok Fio). */
   const [bankaNaPotvrdenie, setBankaNaPotvrdenie] = useState<Record<string, number>>({});
+  /**
+   * Ktoré to sú, menom (7. 12. 2026: Jerry odklikal Náklady a zámok ďalej
+   * hlásil „4 výdavky" — boli pod filtrami Výplaty a Súkromné).
+   */
+  const [bankaNaPotvrdenieKto, setBankaNaPotvrdenieKto] = useState<Record<string, string[]>>({});
   const [bankaPohyby, setBankaPohyby] = useState<Record<string, Record<string, Pohyb[]>>>({});
   /** Staršie pohyby, ktoré nesedia s neskôr naučeným pravidlom (nesediSPravidlom). */
   const [pravidloNesedi, setPravidloNesedi] = useState<NesediSPravidlom[]>([]);
@@ -2006,14 +2011,19 @@ function skupinaFaktur(
         // keď ich v mesiaci niet (Jerry, 7. 10. 2026). Nezaradené sa rátajú
         // tiež: bez kategórie výdavok v P&L nie je vôbec.
         const naPotvrdenie: Record<string, number> = {};
+        const naPotvrdenieKto: Record<string, string[]> = {};
         for (const p of j.pohyby || []) {
           const maSplit = !!(p.kluc && platnySplit(pohybSplits[p.kluc]));
           if (cakaNaPotvrdenie({ ...p, rozpisanyFakturou: !!(p.kluc && fakturyKPohybom[p.kluc]) }, maSplit) || patriDoFiltra(p, "nezaradene", maSplit)) {
             const mk = String(p.datum).slice(0, 7);
             naPotvrdenie[mk] = (naPotvrdenie[mk] || 0) + 1;
+            const filter = !p.kategoria ? "Nezaradené"
+              : patriDoFiltra(p, "vyplaty", maSplit) ? "Výplaty" : patriDoFiltra(p, "sukromne", maSplit) ? "Súkromné" : "Náklady";
+            (naPotvrdenieKto[mk] ||= []).push(`${fmtDMY(String(p.datum).slice(0, 10))} ${String(p.protistrana || p.poznamka || "").split(" · ")[0].slice(0, 40)} ${Math.round(Math.abs(p.suma)).toLocaleString("cs-CZ")} Kč (filter ${filter})`);
           }
         }
         setBankaNaPotvrdenie(naPotvrdenie);
+        setBankaNaPotvrdenieKto(naPotvrdenieKto);
         setFakturyPohybov(fakturyKPohybom);
         setBankaPohyby(pohybyPodla);
         // Rozdelený pohyb (split) rozhoduje rozdelením, nie kategóriou — pravidlo
@@ -3044,10 +3054,10 @@ function skupinaFaktur(
     for (const r of nevybavene) out.push(`nevysvetlené upozornenie „${r.title}"${preJarvisa ? ` (key: ${r.key})` : ""}`);
     // Zamknutý mesiac sa už nedá potvrdiť — nepotvrdené výdavky by v ňom
     // ostali navždy. Nie je to krok uzávierky (robia sa týždenne), len stráž.
-    if (bankaNaPotvrdenie[mk]) out.push(`Na potvrdenie: ${Sk.vydavky(bankaNaPotvrdenie[mk])} (Workspace → Kontrola peňazí)`);
+    if (bankaNaPotvrdenie[mk]) out.push(`Na potvrdenie: ${Sk.vydavky(bankaNaPotvrdenie[mk])} (Workspace → Kontrola peňazí)${bankaNaPotvrdenieKto[mk]?.length ? ` — ${bankaNaPotvrdenieKto[mk].join("; ")}` : ""}`);
     if (!bankaSumy[mk]) out.push("za mesiac nie je stiahnutý výpis z Fio");
     return out;
-  }, [krokyZamku, registerAll, bankaNaPotvrdenie, bankaSumy]);
+  }, [krokyZamku, registerAll, bankaNaPotvrdenie, bankaNaPotvrdenieKto, bankaSumy]);
 
   // Uzávierka pre mesiac, ktorý sa práve zatvára — posledný PLNÝ podľa kotvy.
   // Bežiaci mesiac sa nezatvára, takže jeho kroky by boli len šum.
