@@ -136,7 +136,7 @@ export function PonukaTerminov({ mena, leads, trener, predvyplnit }: { mena: str
   const dopyt = !jeKlient ? dopyty.find((l) => l.name === klient) : undefined;
   // Číslo sa doplní z dopytu alebo kontaktov. Pri zmene mena sa doplnené číslo
   // zase vyprázdni, aby SMS nešla na číslo predošlého človeka; napísané ostáva.
-  const znamyTelefon = !jeKlient ? (dopyt?.telefon || kontakty.find((k) => k.klient === klient)?.telefon || "") : "";
+  const znamyTelefon = !jeKlient ? (sukromny?.telefon || dopyt?.telefon || kontakty.find((k) => k.klient === klient)?.telefon || "") : "";
   useEffect(() => {
     if (znamyTelefon) { setTelefon(znamyTelefon); predvyplnene.current = znamyTelefon; return; }
     if (predvyplnene.current) {
