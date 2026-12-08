@@ -100,6 +100,8 @@ export type ExtraReportu = {
   top20?: number;
   /** Strop hodín trénera za mesiac (Jerry, 8. 10. 2026: obom 120 h). */
   strop?: { jerry: number; terezka: number };
+  /** Koľko rôznych klientov trénoval tréner v období (Jerry, 8. 12. 2026). */
+  klientiTrenera?: { jerry: number; terezka: number };
   /** Stav TERAZ (nie za obdobie): rezerva v mesiacoch, dlžné Kč, predplatené hodiny. */
   rezervaMesiacov?: number | null;
   dlzne?: number;
@@ -128,7 +130,13 @@ export type OtazkaReportu = {
 export type PodkladyReportu = {
   hodiny: number;
   priemerHodin?: number;
-  treneri: { kto: string; hodiny: number; strop: number; pct: number; priemer?: number }[];
+  treneri: {
+    kto: string; hodiny: number; strop: number; pct: number; priemer?: number;
+    /** Rôzni klienti trénera v období. */
+    klienti?: number;
+    /** Koľko klientov ešte zoberie: voľné hodiny ÷ jeho hodiny na klienta. */
+    volneMiesta?: number;
+  }[];
   hodinNaBe?: number;
   prijemNaHodinu?: number;
   priemerNaHodinu?: number;
@@ -551,7 +559,16 @@ export function postavReport(mesiace: MesiacReportu[], ciel: string, druh: "mesi
     priemerHodin: pHodin,
     treneri: ([["Jerry", akt.hodinyJerry, extra.strop?.jerry, priem("hodinyJerry")], ["Terezka", akt.hodinyTerezka, extra.strop?.terezka, priem("hodinyTerezka")]] as const)
       .filter(([, hod, strop]) => hod !== undefined && !!strop)
-      .map(([kto, hod, strop, pr]) => ({ kto, hodiny: hod as number, strop: (strop as number) * nasobok, pct: Math.round(((hod as number) / ((strop as number) * nasobok)) * 100), priemer: pr })),
+      .map(([kto, hod, strop, pr]) => {
+        const s = (strop as number) * nasobok;
+        const h = hod as number;
+        const klienti = extra.klientiTrenera?.[kto === "Jerry" ? "jerry" : "terezka"];
+        // Voľné miesta = voľné hodiny ÷ koľko hodín u neho klient priemerne
+        // odtrénuje. Zaokrúhlené nadol — pol klienta sa nezoberie.
+        const naKlienta = klienti ? h / klienti : undefined;
+        const volneMiesta = naKlienta ? Math.max(0, Math.floor((s - h) / naKlienta)) : undefined;
+        return { kto, hodiny: h, strop: s, pct: Math.round((h / s) * 100), priemer: pr, klienti, volneMiesta };
+      }),
     hodinNaBe: hodinNaBe(akt),
     prijemNaHodinu: naHodinu(akt),
     priemerNaHodinu: (() => { const v = definovane(historia.map(naHodinu)); return v.length ? priemer(v) : undefined; })(),

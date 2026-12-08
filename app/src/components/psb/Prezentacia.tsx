@@ -349,6 +349,16 @@ function VytazenostSlajd({ s }: { s: SlajdVytazenost }) {
               <div style={{ fontSize: 20, color: SLABA }}>
                 {t.priemer !== undefined ? `Priemer ${kcP(t.priemer)} h. ` : ""}{t.pct > 100 ? `Nad stropom o ${kcP(t.hodiny - t.strop)} h.` : `Voľných ${kcP(t.strop - t.hodiny)} h.`}
               </div>
+              {t.klienti !== undefined && (
+                <div style={{ display: "flex", gap: 28, marginTop: 14, fontSize: 24 }}>
+                  <span><b>{t.klienti}</b> <span style={{ color: SLABA }}>{t.klienti === 1 ? "klient" : t.klienti >= 2 && t.klienti <= 4 ? "klienti" : "klientov"}</span></span>
+                  {t.volneMiesta !== undefined && (
+                    <span style={{ color: t.volneMiesta > 0 ? ZELENA : SEM.o.farba }}>
+                      {t.volneMiesta > 0 ? <>ešte <b>+{t.volneMiesta}</b> {t.volneMiesta === 1 ? "klient" : t.volneMiesta <= 4 ? "klienti" : "klientov"}</> : "nového klienta už nezoberie"}
+                    </span>
+                  )}
+                </div>
+              )}
             </Karta>
           );
         })}

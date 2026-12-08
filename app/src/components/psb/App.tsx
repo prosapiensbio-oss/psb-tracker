@@ -2961,6 +2961,11 @@ function skupinaFaktur(
             top20: k.spolu ? k.top20 : undefined,
             // Jerry, 8. 10. 2026: „strop Jerry 120, Terezka 120".
             strop: { jerry: 120, terezka: 120 },
+            klientiTrenera: (() => {
+              const sed = data.sessions.filter((x) => obdobie.includes(x.date.slice(0, 7)));
+              const kolko = (t: string) => new Set(sed.filter((x) => (x.sessionTrainer || "").toLowerCase().startsWith(t)).map((x) => x.client)).size;
+              return { jerry: kolko("jerry"), terezka: kolko("terez") };
+            })(),
             rezervaMesiacov: rez.mesiace,
             dlzne: (data.dlhy || []).reduce((a, d) => a + (d.doplatit || 0), 0),
             predplateneHodiny: Object.values(clients).reduce((a, c) => a + Math.max(0, c.packageRemaining || 0), 0),
