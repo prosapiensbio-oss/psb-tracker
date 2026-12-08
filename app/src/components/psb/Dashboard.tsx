@@ -2226,7 +2226,12 @@ const linkBtn = { background: "none", border: "none", color: C.accentLight, curs
 function sMenomTucne(item: RegisterItem) {
   const meno = item.oKom || (item.client && !item.client.includes("|") ? item.client : "");
   const i = meno ? item.detail.indexOf(meno) : -1;
-  if (i < 0) return item.detail;
+  if (!meno) return item.detail;
+  // Jerry, 8. 12. 2026 (hodiny nesedia): „nemá to žiadnu výpovednú hodnotu,
+  // pretože neviem, o koho sa jedná." Riadok ukazuje len detail a ten meno
+  // niesol len v titulku. Keď v texte chýba, dá sa pred neho — pre všetky
+  // druhy naraz, nie po jednom.
+  if (i < 0) return <><strong style={{ fontWeight: 700 }}>{meno}</strong>: {item.detail}</>;
   return (
     <>
       {item.detail.slice(0, i)}
