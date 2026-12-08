@@ -75,8 +75,6 @@ export function PonukaTerminov({ mena, leads, trener, predvyplnit }: { mena: str
    * „má problémy s chrbtom a chcel by prísť na úvodný"). Pod menom kontaktu
    * by sa termín rátal ako box, preto úvodný ide pod jeho celým menom.
    */
-  const [uvodnySukromnemu, setUvodnySukromnemu] = useState(false);
-  const [menoKlienta, setMenoKlienta] = useState("");
   /** Cena úvodného pri odkaze; prázdna = bežná, 0 = zadarmo. */
   const [cenaUvodu, setCenaUvodu] = useState("1100");
   const [ponuky, setPonuky] = useState<Ponuka[]>([]);
@@ -102,12 +100,11 @@ export function PonukaTerminov({ mena, leads, trener, predvyplnit }: { mena: str
   const [dovodBliku, setDovodBliku] = useState("");
   const [dalsieId, setDalsieId] = useState(1);
 
-  // Z notifikácie „Poslať ponuku úvodnej lekcie" (26. 11. 2026): meno a prepínač
-  // úvodného sú nastavené, ostáva naťukať časy, celé meno a odoslať.
+  // Z notifikácie „Poslať ponuku úvodnej lekcie" (26. 11. 2026): meno je
+  // nastavené, ostáva naťukať časy a odoslať. Druh ponuky určí meno samo.
   useEffect(() => {
     if (!predvyplnit?.nonce || !predvyplnit.klient) return;
     setKlient(predvyplnit.klient);
-    setUvodnySukromnemu(predvyplnit.uvodny);
   }, [predvyplnit?.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const treneri = trener ? [trener] : ["Jerry", "Terezka"];
@@ -151,10 +148,15 @@ export function PonukaTerminov({ mena, leads, trener, predvyplnit }: { mena: str
   const cisloVMene = menoJeCislo(klient.trim());
   const kohoCislo = cisloVMene ? kontakty.find((k) => cisloPreBranu(k.telefon) === cisloPreBranu(klient))?.klient : undefined;
 
-  const uvodnyPreSukromny = !!sukromny && uvodnySukromnemu;
-  const komuNaozaj = uvodnyPreSukromny ? menoKlienta.replace(/\s+/g, " ").trim() : klient.trim();
-  const typPonuky = uvodnyPreSukromny ? "uvodny" : sukromny ? "sukromne" : jeKlient ? "trening" : "uvodny";
-  const zleMenoKlienta = uvodnyPreSukromny && (komuNaozaj.length < 3 || !!najdiSukromny(komuNaozaj, sukromne) || menoJeCislo(komuNaozaj));
+  /**
+   * SÚKROMNÝ KONTAKT DOSTANE LEN SVOJU AKTIVITU (Jerry, 8. 12. 2026: „Leon Box
+   * je môj tréner boxu… nevidoval by som ho ako klienta budúceho, len nechal
+   * možnosť poslať mu termíny — bez toho, aby mi vyskakovali notifikácie").
+   * Prepínač „Úvodný tréning" z 22. 11. je preč: z Leona dvakrát vyrobil
+   * úvodný (stránka, anamnéza, notifikácia o SMS pred úvodným).
+   */
+  const komuNaozaj = sukromny ? sukromny.meno : klient.trim();
+  const typPonuky = sukromny ? "sukromne" : jeKlient ? "trening" : "uvodny";
   const cenaZla = typPonuky === "uvodny" && cenaUvodu.trim() !== "" && !(Number(cenaUvodu) >= 0 && Number(cenaUvodu) <= 100000);
 
   const ulozSukromny = async () => {
@@ -278,12 +280,12 @@ export function PonukaTerminov({ mena, leads, trener, predvyplnit }: { mena: str
   };
 
   const vytvor = async () => {
-    if (!komuNaozaj || !navrhy.length || zleMenoKlienta || cenaZla) return;
+    if (!komuNaozaj || !navrhy.length || cenaZla) return;
     setBezi(true); setChyba("");
     const r = await fetch("/api/ponuky", {
       method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" },
       body: JSON.stringify({
-        akcia: "vytvor", klient: komuNaozaj, telefon: telefon.trim() || undefined, typ: typPonuky === "trening" ? "trening" : "uvodny",
+        akcia: "vytvor", klient: komuNaozaj, telefon: telefon.trim() || undefined, typ: typPonuky,
         ...(typPonuky === "uvodny" && cenaUvodu.trim() !== "" ? { cena: Number(cenaUvodu) } : {}),
         casy: navrhy.map((n) => ({ trener: n.trener, den: n.den, cas: hhmm(n.od), minut: n.minut })),
       }),
@@ -416,7 +418,7 @@ export function PonukaTerminov({ mena, leads, trener, predvyplnit }: { mena: str
       {/* ── PANEL ── */}
       <div style={{ width: uzke ? "100%" : 320, flexShrink: 0, display: "flex", flexDirection: "column", gap: 10 }}>
         <div style={stitok}>Komu</div>
-        <VyberMena hodnota={klient} mena={ponukaMena} onZmen={(v) => { setKlient(v); setHotovo(null); setUvodnySukromnemu(false); setMenoKlienta(""); }} placeholder="klient, dopyt alebo hocikto — napíš meno…" />
+        <VyberMena hodnota={klient} mena={ponukaMena} onZmen={(v) => { setKlient(v); setHotovo(null); }} placeholder="klient, dopyt alebo hocikto — napíš meno…" />
         {!klient.trim() && (
           <div style={{ fontSize: 11.5, color: C.textDim, lineHeight: 1.45 }}>
             Nie je v zozname? Napíš jeho meno a pod ním sa objaví políčko na telefón — odkaz mu príde SMS.
@@ -432,32 +434,8 @@ export function PonukaTerminov({ mena, leads, trener, predvyplnit }: { mena: str
         {klient.trim() && !jeKlient && !cisloVMene && (
           <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
             {sukromny ? (
-              <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                <div style={{ display: "flex", gap: 6 }}>
-                  {[{ uv: false, t: sukromny.aktivita }, { uv: true, t: "Úvodný tréning" }].map((x) => (
-                    <button key={String(x.uv)} type="button" onClick={() => setUvodnySukromnemu(x.uv)} style={{
-                      ...tl, flex: 1, fontWeight: uvodnySukromnemu === x.uv ? 700 : 400,
-                      border: `1px solid ${uvodnySukromnemu === x.uv ? C.accent : C.border}`,
-                      background: uvodnySukromnemu === x.uv ? mix(C.accent, 16) : C.bg,
-                      color: uvodnySukromnemu === x.uv ? C.accentLight : C.textMuted,
-                    }}>{x.t}</button>
-                  ))}
-                </div>
-                {!uvodnySukromnemu ? (
-                  <div style={{ fontSize: 11.5, color: C.textMuted, lineHeight: 1.45 }}>
-                    <b style={{ color: C.text }}>súkromný kontakt · {sukromny.aktivita}</b> — nie je klient. Vybraný termín sa ti zapíše do kalendára ako súkromné „{sukromny.aktivita}“; žiadny balíček, platba ani notifikácia.
-                  </div>
-                ) : (
-                  <>
-                    <input value={menoKlienta} onChange={(e) => setMenoKlienta(e.target.value)} placeholder={`celé meno, napr. ${klient.trim().split(" ")[0]} Novák`}
-                      style={{ padding: "7px 9px", borderRadius: 8, border: `1px solid ${menoKlienta.trim() && zleMenoKlienta ? C.orange : C.border}`, background: C.bg, color: C.text, fontFamily: "inherit", fontSize: 13 }} />
-                    <div style={{ fontSize: 11.5, color: menoKlienta.trim() && zleMenoKlienta ? C.orange : C.textMuted, lineHeight: 1.45 }}>
-                      {menoKlienta.trim() && zleMenoKlienta
-                        ? `Pod „${komuNaozaj}“ sa to nedá — napíš jeho skutočné celé meno.`
-                        : <>Úvodný ide pod jeho celým menom — pod „{klient.trim()}“ by sa termín rátal ako {sukromny.aktivita}. Číslo sa prevezme, {sukromny.aktivita} ostáva, ako je.</>}
-                    </div>
-                  </>
-                )}
+              <div style={{ fontSize: 11.5, color: C.textMuted, lineHeight: 1.45 }}>
+                <b style={{ color: C.text }}>súkromný kontakt · {sukromny.aktivita}</b> — nie je klient. Vybraný termín sa ti zapíše do kalendára ako súkromné „{sukromny.aktivita}“; žiadny balíček, platba, úvodný ani notifikácia.
               </div>
             ) : (
               <div style={{ fontSize: 11.5, color: C.textMuted }}>
@@ -504,9 +482,9 @@ export function PonukaTerminov({ mena, leads, trener, predvyplnit }: { mena: str
           </div>
         ))}
         {zoradene.length > 0 && <div style={{ fontSize: 11.5, color: C.textDim, lineHeight: 1.5 }}>Platí do nedele {dm(posunDen(pondelokTyzdna(zoradene[zoradene.length - 1].den), 6))} alebo kým si nevyberie. Vybraný termín zmizne aj z ponúk iným.</div>}
-        <button type="button" disabled={!komuNaozaj || cisloVMene || zleMenoKlienta || cenaZla || !zoradene.length || bezi} onClick={() => void vytvor()} style={{
+        <button type="button" disabled={!komuNaozaj || cisloVMene || cenaZla || !zoradene.length || bezi} onClick={() => void vytvor()} style={{
           padding: "9px 14px", borderRadius: 9, border: `1px solid ${C.accent}`, background: mix(C.accent, 16), color: C.accentLight,
-          fontFamily: "inherit", fontSize: 13, fontWeight: 700, cursor: "pointer", opacity: !komuNaozaj || cisloVMene || zleMenoKlienta || cenaZla || !zoradene.length || bezi ? 0.5 : 1,
+          fontFamily: "inherit", fontSize: 13, fontWeight: 700, cursor: "pointer", opacity: !komuNaozaj || cisloVMene || cenaZla || !zoradene.length || bezi ? 0.5 : 1,
         }}>{bezi ? "Vytváram…" : "Vytvoriť odkaz a SMS"}</button>
         {chyba && <div style={{ fontSize: 12.5, color: C.red }}>{chyba}</div>}
         {!hotovo && (
@@ -540,7 +518,7 @@ export function PonukaTerminov({ mena, leads, trener, predvyplnit }: { mena: str
             <div style={stitok}>Naplánované pripomienky</div>
             {planovane.filter((p) => !p.hotovo || p.den >= posunDen(dnesPraha(), -7)).map((p) => (
               <div key={p.id} style={{ padding: "7px 9px", borderRadius: 8, background: C.surface, border: `1px solid ${mix(C.border, 100)}`, fontSize: 12.5, display: "flex", gap: 6, alignItems: "baseline", flexWrap: "wrap" }}>
-                <button type="button" title="Predvyplniť hore" onClick={() => { setKlient(p.kontakt); setUvodnySukromnemu(p.uvodny !== false); }}
+                <button type="button" title="Predvyplniť hore" onClick={() => setKlient(p.kontakt)}
                   style={{ background: "none", border: 0, padding: 0, color: C.text, fontFamily: "inherit", fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>{p.kontakt}</button>
                 <span style={{ fontSize: 11.5, color: C.textDim }}>{p.uvodny === false ? "termíny" : "úvodná lekcia"}</span>
                 <span style={{ fontSize: 11.5, color: p.hotovo ? C.green : p.den <= dnesPraha() ? C.orange : C.accentLight }}>

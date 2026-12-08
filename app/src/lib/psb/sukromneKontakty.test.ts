@@ -13,7 +13,15 @@ describe("súkromné kontakty", () => {
   it("nájde kontakt bez ohľadu na diakritiku a veľkosť písmen", () => {
     const z = [{ meno: "Leon Box", telefon: "", aktivita: "Box" }];
     expect(najdiSukromny("leon box", z)?.aktivita).toBe("Box");
+    // 8. 12. 2026: samotné „Leon“ už nesmie vyrobiť nového človeka na úvodný.
+    expect(najdiSukromny("Leon", z)?.meno).toBe("Leon Box");
+    expect(najdiSukromny("Leonora", z)).toBeNull();
+    expect(najdiSukromny("Leon Novák", z)).toBeNull();
+  });
+  it("krstné meno, ktoré sedí na dvoch, nevyberie nikoho", () => {
+    const z = [{ meno: "Leon Box", telefon: "", aktivita: "Box" }, { meno: "Leon Tenis", telefon: "", aktivita: "Tenis" }];
     expect(najdiSukromny("Leon", z)).toBeNull();
+    expect(najdiSukromny("Leon Tenis", z)?.aktivita).toBe("Tenis");
   });
   it("úprava prepíše kontakt podľa mena, prázdna aktivita = meno, zmazanie ho odstráni", () => {
     let z = upravSukromne([], { meno: "Leon Box", telefon: "1", aktivita: "" });

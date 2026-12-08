@@ -144,12 +144,15 @@ export const Route = createFileRoute("/api/ponuky")({
         }
 
         if (b.akcia !== "vytvor") return chyba("neznáma akcia");
-        const klient = String(b.klient || "").replace(/\s+/g, " ").trim().slice(0, 120);
-        if (!klient) return chyba("Komu? Chýba meno.");
-        if (menoJeCislo(klient)) return chyba("Do „Komu“ patrí meno — číslo daj do políčka na telefón pod ním.");
+        const napisane = String(b.klient || "").replace(/\s+/g, " ").trim().slice(0, 120);
+        if (!napisane) return chyba("Komu? Chýba meno.");
+        if (menoJeCislo(napisane)) return chyba("Do „Komu“ patrí meno — číslo daj do políčka na telefón pod ním.");
         const telefon = String(b.telefon || "").trim().slice(0, 40) || null;
-        // Súkromnému kontaktu sa termín zapíše ako súkromná udalosť, nie tréning klienta.
-        const sukromny = najdiSukromny(klient, await nacitajSukromne(DB));
+        // Súkromnému kontaktu sa termín zapíše ako súkromná udalosť, nie tréning klienta —
+        // vždy pod jeho uloženým menom, aj keď bolo napísané len krstné („Leon“).
+        // Úvodný, stránka pred úvodným ani anamnéza mu nevzniknú (typ je „sukromne“).
+        const sukromny = najdiSukromny(napisane, await nacitajSukromne(DB));
+        const klient = sukromny ? sukromny.meno : napisane;
         const typ = sukromny ? "sukromne" : b.typ === "uvodny" ? "uvodny" : "trening";
         const vstup = Array.isArray(b.casy) ? (b.casy as Record<string, unknown>[]) : [];
         if (!vstup.length) return chyba("Chýba aspoň jeden termín.");

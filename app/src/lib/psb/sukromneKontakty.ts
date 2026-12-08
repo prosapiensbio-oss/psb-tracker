@@ -27,9 +27,18 @@ export function citajSukromne(hodnota: string | null | undefined): SukromnyKonta
     .filter((x) => x.meno);
 }
 
+/**
+ * Celé meno, alebo samotné krstné, keď sedí práve na jeden kontakt
+ * (8. 12. 2026: Jerry napísal len „Leon“ a appka z neho spravila nového
+ * človeka na úvodný). Dve slová musia sedieť celé.
+ */
 export function najdiSukromny(meno: string, zoznam: SukromnyKontakt[]): SukromnyKontakt | null {
   const n = normName(meno || "");
-  return n ? zoznam.find((k) => normName(k.meno) === n) || null : null;
+  if (!n) return null;
+  const cele = zoznam.find((k) => normName(k.meno) === n);
+  if (cele || n.includes(" ")) return cele || null;
+  const krstne = zoznam.filter((k) => normName(k.meno).split(" ")[0] === n);
+  return krstne.length === 1 ? krstne[0] : null;
 }
 
 /** Pridá alebo prepíše kontakt (podľa mena); `zmaz` ho odstráni. */
