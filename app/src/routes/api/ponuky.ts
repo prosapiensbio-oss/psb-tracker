@@ -12,7 +12,7 @@ import { nacitajPonuku, obsadeneVOkne, oknoCasov, type RiadokPonuky } from "../.
 import { cisloPreBranu } from "../../lib/psb/sms";
 import { verejnyOdkaz } from "../../lib/psb/verejnyOdkaz";
 import { najdiSukromny, upravSukromne } from "../../lib/psb/sukromneKontakty";
-import { nacitajSukromne, odklientuj, ulozSukromne } from "../../lib/psb/sukromneKontakty.server";
+import { nacitajSukromne, odklientujKontakt, ulozSukromne } from "../../lib/psb/sukromneKontakty.server";
 import { zalozAleboNajdi } from "../../lib/psb/anamneza.server";
 
 /**
@@ -112,8 +112,9 @@ export const Route = createFileRoute("/api/ponuky")({
           const telefon = String(b.telefon || "").trim().slice(0, 40);
           if (telefon && !cisloPreBranu(telefon)) return chyba("Toto číslo nevyzerá ako telefón.");
           const aktivita = String(b.aktivita || "").replace(/\s+/g, " ").trim().slice(0, 60) || meno;
-          await ulozSukromne(DB, upravSukromne(zoznam, { meno, telefon, aktivita }));
-          const v = await odklientuj(DB, meno);
+          const nove = upravSukromne(zoznam, { meno, telefon, aktivita });
+          await ulozSukromne(DB, nove);
+          const v = await odklientujKontakt(DB, { meno, telefon, aktivita }, nove);
           await audit(DB, { action: "sukromny-kontakt", predmet: meno, neu: { aktivita, ...v }, actor: kto || undefined });
           return Response.json({ ok: true, ...v });
         }

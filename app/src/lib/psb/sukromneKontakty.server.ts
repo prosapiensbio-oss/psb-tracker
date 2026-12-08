@@ -1,6 +1,6 @@
 import type { D1Database } from "@cloudflare/workers-types";
 
-import { citajSukromne, KLUC_SUKROMNYCH, type SukromnyKontakt } from "./sukromneKontakty";
+import { citajSukromne, KLUC_SUKROMNYCH, najdiSukromny, type SukromnyKontakt } from "./sukromneKontakty";
 
 export async function nacitajSukromne(DB: D1Database): Promise<SukromnyKontakt[]> {
   const r = await DB.prepare("SELECT value FROM vzas_settings WHERE key = ?1").bind(KLUC_SUKROMNYCH).first<{ value: string }>().catch(() => null);
@@ -35,4 +35,28 @@ export async function odklientuj(DB: D1Database, meno: string): Promise<{ udalos
     ? Number((await DB.prepare("SELECT COUNT(*) n FROM balicky WHERE klient = ?1 AND zrusene_at IS NULL").bind(meno).first<{ n: number }>())?.n) || 0
     : 0;
   return { udalosti: vys[0].meta?.changes || 0, balicky: maPlatbu ? 0 : vys[3].meta?.changes || 0, balickyZaplatene };
+}
+
+/**
+ * Súkromný kontakt odklientuje aj pod KRSTNÝM menom a jeho AKTIVITA nesmie
+ * byť úvodný ani tréning (8. 12. 2026). Leon Box dostal dvakrát ponuku
+ * „Úvodný tréning“ pod menom „Leon“: v kalendári potom stál „Box“ ako úvodný
+ * a Dnes hlásilo „Box má úvodný…, ale SMS pred úvodným ešte neodišla“.
+ * Krstné sa berie len vtedy, keď ho nemá žiadny iný súkromný kontakt.
+ */
+export async function odklientujKontakt(DB: D1Database, k: SukromnyKontakt, vsetky: SukromnyKontakt[]): Promise<{ udalosti: number; balicky: number; balickyZaplatene: number }> {
+  const mena = [k.meno];
+  const krstne = k.meno.split(" ")[0];
+  if (krstne && krstne !== k.meno && najdiSukromny(krstne, vsetky)?.meno === k.meno) mena.push(krstne);
+  const spolu = { udalosti: 0, balicky: 0, balickyZaplatene: 0 };
+  for (const m of mena) {
+    const v = await odklientuj(DB, m);
+    spolu.udalosti += v.udalosti; spolu.balicky += v.balicky; spolu.balickyZaplatene += v.balickyZaplatene;
+  }
+  if (k.aktivita && k.aktivita !== k.meno) {
+    const r = await DB.prepare("UPDATE kal_udalosti SET typ = 'sukromne', klient = NULL, typ_rucne = 1 WHERE nazov = ?1 AND trener = 'Jerry' AND typ IN ('uvodny', 'trening')")
+      .bind(k.aktivita).run();
+    spolu.udalosti += r.meta?.changes || 0;
+  }
+  return spolu;
 }
