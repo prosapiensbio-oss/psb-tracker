@@ -160,6 +160,10 @@ export function BankaUlozene({ focus, pohybSplits, onSplit, uzavierka: uzavierka
   const pocet = (f: FilterPohybov) => zMesiaca.filter((p) => patriDoFiltra(p, f, maSplit(p))
     && !(uzavierka && f !== "potvrdene" && f !== "vsetko" && jePotvrdeny(p, maSplit(p)))).length;
   const cakaPrijmov = zMesiaca.filter((p) => p.suma > 0 && stavPrijmu(p, maSplit(p)) === "caka").length;
+  // Koľko v ktorom filtri čaká na ✓. Jerry, 8. 12. 2026: odklikal Náklady,
+  // zámok mesiaca hlásil ďalšie 4 výdavky a Výplaty ani Súkromné nesvietili,
+  // hoci tam čakali — svietili len Nezaradené a Príjmy.
+  const cakaVo = (f: FilterPohybov) => zMesiaca.filter((p) => patriDoFiltra(p, f, maSplit(p)) && cakaNaPotvrdenie(p, maSplit(p))).length;
   const viditelne = pohybyVidno.filter((p) => {
     if (mesiac && String(p.datum).slice(0, 7) !== mesiac) return false;
     if (ibaKat && p.kategoria !== ibaKat) return false;
@@ -394,14 +398,15 @@ export function BankaUlozene({ focus, pohybSplits, onSplit, uzavierka: uzavierka
               ["vsetko", "Všetko", ""],
             ] as const).map(([id, lbl, tip]) => {
               const n = pocet(id);
-              const pozor = (id === "nezaradene" && n > 0) || (id === "prijmy" && cakaPrijmov > 0);
+              const naPotvrdenie = id === "naklady" || id === "vyplaty" || id === "sukromne" ? cakaVo(id) : 0;
+              const pozor = (id === "nezaradene" && n > 0) || (id === "prijmy" && cakaPrijmov > 0) || naPotvrdenie > 0;
               return (
                 <button key={id} onClick={() => setFilter(id)} title={tip || undefined}
                   style={{ padding: "5px 12px", borderRadius: 8, fontSize: 12, cursor: "pointer",
                     border: `1px solid ${filter === id ? C.accent : C.border}`,
                     background: filter === id ? mix(C.accent, 12) : "transparent",
                     color: filter === id ? C.accentLight : pozor ? C.orange : C.textMuted }}>
-                  {lbl} ({n}){id === "prijmy" && cakaPrijmov > 0 ? ` · ${cakaPrijmov} čaká` : ""}
+                  {lbl} ({n}){id === "prijmy" && cakaPrijmov > 0 ? ` · ${cakaPrijmov} čaká` : ""}{naPotvrdenie > 0 ? ` · ${naPotvrdenie} na ✓` : ""}
                 </button>
               );
             })}
