@@ -60,6 +60,9 @@ describe("istá zhoda celého mena (6. 10. 2026)", () => {
   it("„Zadarmo“ pred menom nie je časť mena (Matěj, 10. 12. 2026)", () => {
     expect(klientPodlaCelehoMena("Zadarmo Matej Prochazka", ["Matěj Procházka", "Maty Přínosil"])).toBe("Matěj Procházka");
     expect(klientPodlaCelehoMena("zdarma - Jarek Heinrich", klienti)).toBe("Jarek Heinrich");
+    expect(klientPodlaCelehoMena("Matej Prochazka zadarmo", ["Matěj Procházka"])).toBe("Matěj Procházka");
+    expect(klientPodlaCelehoMena("Jarek (zdarma) Heinrich", klienti)).toBe("Jarek Heinrich");
+    expect(klientPodlaCelehoMena("Jarek Heinrich-zdarma", klienti)).toBe("Jarek Heinrich");
     expect(klientPodlaCelehoMena("Zadarmo", klienti)).toBeNull();
   });
   it("dovetok online/offline nie je časť mena (Veronika, 21. 10. 2026)", () => {
