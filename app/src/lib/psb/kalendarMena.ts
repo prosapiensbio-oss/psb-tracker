@@ -71,6 +71,9 @@ export function nejednoznacneMena(
 /** Odstráni z názvu udalosti značku druhu tréningu (online/offline) ako celé slovo. */
 export function bezZnackyDruhu(nazov: string): string {
   return (nazov || "")
+    // „Zadarmo Matej Prochazka“ (10. 12. 2026) — slovo pred menom obišlo
+    // stráž celého mena a udalosť sa potvrdila na nového klienta „Matej“.
+    .replace(/^\s*(zadarmo|zdarma)(?=$|[\s\-–—:,/])/iu, " ")
     .replace(/(^|[\s\-–—(,/])(on-?line|off-?line)(?=$|[\s\-–—),/])/giu, " ")
     .replace(/[\s\-–—(),/]+$/u, "")
     .replace(/^[\s\-–—(),/]+/u, "")
