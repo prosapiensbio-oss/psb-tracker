@@ -1239,11 +1239,17 @@ export function ChatConversation({ chat, autoFocus, onClientClick, onNavigate, o
     setDrzat(true);
     el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
   };
+  const poslednyTop = useRef(0);
   const priScrollovani = () => {
     const el = scrollRef.current;
     if (!el) return;
     const dole = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
-    if (dole !== drzatRef.current) setDrzat(dole);
+    // Pustiť sa smie, len keď človek NAOZAJ ide hore. Keď odpoveď narastie skôr,
+    // než dobehne udalosť z vlastného posunu, „nie je dole“ platí tiež — a
+    // odpoveď potom ostala pod okrajom (12. 12. 2026).
+    const hore = el.scrollTop < poslednyTop.current - 2;
+    poslednyTop.current = el.scrollTop;
+    if (dole ? !drzatRef.current : hore && drzatRef.current) setDrzat(dole);
   };
   useEffect(() => {
     if (autoFocus) setTimeout(() => inputRef.current?.focus(), 60);
