@@ -54,8 +54,22 @@ export function imapDatum(d: Date): string {
   return `${String(d.getUTCDate()).padStart(2, "0")}-${MESIACE[d.getUTCMonth()]}-${d.getUTCFullYear()}`;
 }
 
+/**
+ * Gmail posiela telo PRED hlavičkou (poradie si určuje server), Websupport
+ * naopak. Všetko nižšie počíta s hlavičkou na začiatku, tak sa to otočí tu.
+ */
+function hlavickaPrva(r: string): string {
+  const t = r.search(/BODY\[TEXT\]/i);
+  const h = r.search(/BODY\[HEADER\.FIELDS/i);
+  if (t < 0 || h < 0 || h < t) return r;
+  const m = /^([\s\S]*?)(BODY\[TEXT\](?:<\d+>)? \{\d+\}\r?\n)([\s\S]*)(BODY\[HEADER\.FIELDS[^\]]*\] \{\d+\}\r?\n)([\s\S]*)$/i.exec(r);
+  if (!m) return r;
+  return `${m[1]}${m[4]}${m[5].split(/\r?\n\r?\n/)[0]}\r\n\r\n ${m[2]}${m[3].trimEnd()}\r\n)\r\nk0 OK`;
+}
+
 /** Z odpovede FETCH vytiahne hlavičky a začiatok textu. */
-export function rozoberOdpoved(r: string, maxZnakov = 3000): Omit<ImapSprava, "uid"> {
+export function rozoberOdpoved(odpoved: string, maxZnakov = 3000): Omit<ImapSprava, "uid"> {
+  const r = hlavickaPrva(odpoved);
   const hlavicka = (meno: string) => {
     const m = new RegExp(`^${meno}:\\s*(.*(?:\\r\\n[ \\t].*)*)`, "im").exec(r);
     return m ? dekoduj(m[1].replace(/\r\n[ \t]+/g, " ").trim()) : "";

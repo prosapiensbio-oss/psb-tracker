@@ -28,4 +28,11 @@ describe("gmail", () => {
     const r = `* 1 FETCH (UID 1 BODY[HEADER.FIELDS (FROM)] {90}\r\nFrom: W <a@b.cz>\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n BODY[TEXT]<0> {${b64.length}}\r\n${b64}\r\n)\r\nk4 OK Success`;
     expect(rozoberOdpoved(r, 6000).text).toBe("Zraniteľný plugin X");
   });
+  it("Gmail pošle telo pred hlavičkou — text aj odosielateľ sedia", () => {
+    const r = `* 1 FETCH (UID 1 BODY[TEXT]<0> {60}\r\nAhoj\r\nFrom: podvod@x.cz\r\nNová verzia pluginu\r\n BODY[HEADER.FIELDS (FROM SUBJECT)] {50}\r\nFrom: W <a@b.cz>\r\nSubject: Alert\r\nContent-Type: text/plain\r\nContent-Transfer-Encoding: 8bit\r\n\r\n)\r\nk4 OK Success\r\n`;
+    const v = rozoberOdpoved(r, 6000);
+    expect(v.od).toBe("W <a@b.cz>");
+    expect(v.predmet).toBe("Alert");
+    expect(v.text).toBe("Ahoj\nFrom: podvod@x.cz\nNová verzia pluginu");
+  });
 });
