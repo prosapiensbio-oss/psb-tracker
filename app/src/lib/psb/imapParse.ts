@@ -66,6 +66,9 @@ export function rozoberOdpoved(r: string, maxZnakov = 3000): Omit<ImapSprava, "u
   // Server za telo dopíše uzatváraciu zátvorku a riadok „k4 OK FETCH…".
   // Bez odstránenia by sa vlastná odpoveď servera stala poznámkou k dopytu.
   text = text.replace(/\r?\n\)?\r?\n?[A-Za-z]\d+ (OK|NO|BAD)[\s\S]*$/, "").replace(/\r?\n\)\s*$/, "");
+  // Jednodielny mail má kódovanie v hlavnej hlavičke (keď sa o ňu pýtalo) — bez nej by ostal base64.
+  const kod = /^Content-Transfer-Encoding:\s*(\S+)/im.exec(casti[1] || "")?.[1];
+  if (kod && !/^--\S{6,}\s*$/m.test(text)) text = `Content-Type: ${/^Content-Type:\s*([^;\r\n]+)/im.exec(casti[1])?.[1] || "text/plain"}\r\nContent-Transfer-Encoding: ${kod}\r\n\r\n${text}`;
   return {
     od: hlavicka("From"),
     komu: hlavicka("To"),
@@ -131,7 +134,7 @@ export function dekodujTelo(s: string): string {
   let t = dekodujObsah(textovy.telo, textovy.kodovanie);
 
   if (/<\/?(p|div|br|html|table)\b/i.test(t)) {
-    t = t.replace(/<(script|style)[\s\S]*?<\/\1>/gi, " ")
+    t = t.replace(/<!--[\s\S]*?-->/g, " ").replace(/<(script|style|title)\b[\s\S]*?(<\/\1>|$)/gi, " ")
       .replace(/<br\s*\/?>|<\/p>|<\/div>|<\/tr>/gi, "\n")
       .replace(/<[^>]+>/g, " ");
   }
@@ -205,7 +208,9 @@ function bezHlaviciek(k: string): string {
  */
 function dekodujObsah(t: string, kodovanie: string): string {
   if (kodovanie === "base64") {
-    try { return zBajtov(atob(t.replace(/\s+/g, ""))); } catch { return t; }
+    // Telo býva odrezané uprostred štvorice; bez zarovnania by atob odmietol celé.
+    const cisty = t.replace(/\s+/g, "").replace(/=+$/, "");
+    try { return zBajtov(atob(cisty.slice(0, cisty.length - (cisty.length % 4 === 1 ? 1 : 0)))); } catch { return t; }
   }
   if (kodovanie === "quoted-printable" || (!kodovanie && /=[0-9A-Fa-f]{2}/.test(t))) {
     const rozbalene = t.replace(/=\r?\n/g, "").replace(/=([0-9A-Fa-f]{2})/g, (_m, h) => String.fromCharCode(parseInt(h, 16)));

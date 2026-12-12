@@ -132,9 +132,12 @@ export async function stiahniSpravy(opts: {
     const out: ImapSprava[] = [];
     for (const uid of vybrane) {
       const r = await s.prikaz(
-        `UID FETCH ${uid} (BODY.PEEK[HEADER.FIELDS (FROM TO SUBJECT DATE REPLY-TO)] BODY.PEEK[TEXT]<0.3000>)`,
+        // Gmail: maily služieb sú HTML s dlhým štýlom na začiatku — z 3 000 znakov by ostal len ten.
+        opts.gmail
+          ? `UID FETCH ${uid} (BODY.PEEK[HEADER.FIELDS (FROM TO SUBJECT DATE REPLY-TO CONTENT-TYPE CONTENT-TRANSFER-ENCODING)] BODY.PEEK[TEXT]<0.60000>)`
+          : `UID FETCH ${uid} (BODY.PEEK[HEADER.FIELDS (FROM TO SUBJECT DATE REPLY-TO)] BODY.PEEK[TEXT]<0.3000>)`,
       );
-      out.push({ uid, ...rozoberOdpoved(r) });
+      out.push({ uid, ...rozoberOdpoved(r, opts.gmail ? 6000 : undefined) });
     }
     return { spravy: out, kurzor: { uid: novyKurzor, validity }, zostava };
   } finally {

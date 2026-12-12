@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
+import { rozoberOdpoved } from "./imapParse";
 import { gmailDopyt, gmailPreJarvisa } from "./gmail";
 
 const m = (x: object) => ({ uid: "1", od: "A <a@b.cz>", predmet: "P", datum: "d", komu: "", odpovedat: "", text: "t", ...x });
@@ -20,5 +21,11 @@ describe("gmail", () => {
     expect(t.match(/<\/gmail>/g)?.length).toBe(1);
     expect(t).not.toMatch(/[͏‌]/);
     expect(gmailPreJarvisa([])).toBe("");
+  });
+  it("jednodielny HTML mail v base64 aj s dlhým štýlom dá text", () => {
+    const html = `<html><head><style>${"a{color:red}".repeat(400)}</style></head><body><p>Zraniteľný plugin X</p></body></html>`;
+    const b64 = Buffer.from(html).toString("base64").slice(0, -1);
+    const r = `* 1 FETCH (UID 1 BODY[HEADER.FIELDS (FROM)] {90}\r\nFrom: W <a@b.cz>\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n BODY[TEXT]<0> {${b64.length}}\r\n${b64}\r\n)\r\nk4 OK Success`;
+    expect(rozoberOdpoved(r, 6000).text).toBe("Zraniteľný plugin X");
   });
 });
