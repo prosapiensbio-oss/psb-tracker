@@ -3332,9 +3332,14 @@ function skupinaFaktur(
   // Reklamný agent (10. 10. 2026) — druhá, pevná konverzácia vedľa dozoru
   // v Marketing → Dozor reklám. Nemieša sa s hlavným Jarvisom.
   const chatReklama = useAssistantChat(aiContext, actions, undefined, REKLAMA_AGENT);
+  // Až keď je obrazovka vykreslená: záložka Jarvis pri otvorení začína nový
+  // rozhovor a správu, ktorá prišla skôr, by zahodila (12. 12. 2026).
+  const ranoVybavene = useRef(0);
   useEffect(() => {
-    if (authed && ranoSignal) void chat.otvorRano();
-  }, [authed, ranoSignal]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!authed || loading || ranoSignal === ranoVybavene.current) return;
+    ranoVybavene.current = ranoSignal;
+    void chat.otvorRano();
+  }, [authed, loading, ranoSignal]); // eslint-disable-line react-hooks/exhaustive-deps
   // Clicking a client name in a bot reply → open that client in Klienti + pop the
   // floating chat open (so the conversation follows you onto the new tab).
   const jarvisVedla = chat.asistent;
