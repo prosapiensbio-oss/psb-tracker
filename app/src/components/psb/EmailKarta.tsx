@@ -4,6 +4,7 @@ import type { ClientAgg } from "../../lib/psb/compute";
 import { NAZVY_KATEGORII, PORADIE_KATEGORII, maObsah, rozdelCitat, spojZalomene } from "../../lib/psb/emailTriedenie";
 import type { Kategoria } from "../../lib/psb/emailTriedenie";
 import { najblizsieOkno } from "../../lib/psb/mailOkno";
+import { pocuvaj } from "../../lib/psb/obnovaSignal";
 import { C } from "../../lib/psb/theme";
 import type { PSBData } from "../../lib/psb/types";
 import { useUzke } from "./useUzke";
@@ -39,9 +40,9 @@ type Bublina =
  * dá sa prepnúť (Jerry, 12. 11. 2026: „daj tam možnosť výberu podpisu“).
  * Posledná voľba sa pamätá v prehliadači.
  */
-const PODPISY = ["Terézia Zaťková", "Filip Stráňavský"] as const;
+export const PODPISY = ["Terézia Zaťková", "Filip Stráňavský"] as const;
 const KLUC_PODPISU = "psb-email-podpis";
-function ulozenyPodpis(): string {
+export function ulozenyPodpis(): string {
   try { const v = localStorage.getItem(KLUC_PODPISU); if (v && (PODPISY as readonly string[]).includes(v)) return v; } catch { /* súkromné okno */ }
   return PODPISY[0];
 }
@@ -231,6 +232,9 @@ export function EmailKarta({ data, clients, mena, ktoSom, onProfil, onTerminy, o
       }
     })();
   }, [nacitaj]);
+
+  // Odpoveď odoslaná z Jarvisa mení stav mailu aj tu.
+  useEffect(() => pocuvaj("email", () => { void nacitaj(); }), [nacitaj]);
 
   // Kokpit obnovuje dáta pri návrate do okna a každých 15 min. Keď s nimi
   // prišla iná nová pošta, karta si zoznam načíta tiež — inak by číslo pri

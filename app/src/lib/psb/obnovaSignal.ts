@@ -46,6 +46,8 @@ export type Oblast =
   | "fotky"
   /** Odoslaná SMS klientovi → notifikácia „posledná hodina / mínus" zmizne. */
   | "sms"
+  /** Odpoveď na mail odoslaná z Jarvisa → zoznam v karte Email. */
+  | "email"
   /** Dozor reklám: stiahnutie, rozhodnutie, nastavenie → `/api/data` (register). */
   | "reklama";
 

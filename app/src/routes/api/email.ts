@@ -19,10 +19,11 @@ import { nastavenia } from "./mail-dopyty";
  *
  *   GET                      → zoznam (hlavičky + stav práce) a kedy sa naposledy čítalo
  *   GET ?telo=<id>           → celý text jedného mailu zo schránky (označí prečítané)
+ *   GET ?hlavicka=<id>       → len hlavička z databázy (kartička s návrhom od Jarvisa)
  *   GET ?ludia=<id>          → rozhovor s tým človekom: maily, naše odpovede, faktúry, SMS, zmluvy
  *   POST { akcia: "stav", id, stav }            → precitane | vybavene | vratit | neprecitane
  *   POST { akcia: "prerad", id, kategoria?, klient? }
- *   POST { akcia: "odpovedz", id, komu, predmet, text, citat?, vybav? }
+ *   POST { akcia: "odpovedz", id, komu, predmet, text, citat? | citujPovodny?, vybav? }
  *   POST { akcia: "dopyt", id }                 → zapíše odosielateľa do dopytov
  *   POST { akcia: "odstran", id }               → presun do Koša v schránke (navždy sa nemaže nič)
  *   POST { akcia: "nacitaj" }                   → hlavičky za 30 dní (prvé otvorenie); staršie než týždeň ako vybavené
@@ -40,7 +41,7 @@ async function precitaj(DB: D1Database, kluc: string): Promise<Record<string, un
 }
 
 /** Telá viacerých správ jedným prihlásením (Dovecot po sérii prihlásení odmieta). */
-async function tela(DB: D1Database, riadky: { uid: number; validity: string }[], maxZnakov?: number) {
+export async function tela(DB: D1Database, riadky: { uid: number; validity: string }[], maxZnakov?: number) {
   const n = await nastavenia(DB);
   if (!n.host || !n.user || !n.heslo) throw new Error("schránka nie je nastavená (Údaje → schránka)");
   const out = new Map<number, { text: string; komu: string; od: string; datum: string }>();
@@ -63,6 +64,12 @@ export const Route = createFileRoute("/api/email")({
         const url = new URL(request.url);
         const kto = (await currentUser(request)) || "";
         try {
+          const hlavickaId = url.searchParams.get("hlavicka");
+          if (hlavickaId) {
+            const e = await emailPodlaId(DB, hlavickaId);
+            if (!e || e.stav === "odstranene") return Response.json({ ok: false, error: "Tento mail v Kokpite už nie je." }, { status: 404 });
+            return Response.json({ ok: true, email: e }, { headers: ns });
+          }
           const teloId = url.searchParams.get("telo");
           if (teloId) {
             const e = await emailPodlaId(DB, teloId);
@@ -139,8 +146,13 @@ export const Route = createFileRoute("/api/email")({
             const text = String(b.text || "").trim().slice(0, 20000);
             if (!maObsah(text)) return Response.json({ ok: false, error: "Odpoveď je prázdna — napíš niečo medzi pozdrav a podpis." }, { status: 400 });
             const predmet = String(b.predmet || "").trim().slice(0, 250) || (e ? `Re: ${e.predmet}` : "ProSapiens");
-            const citat = String(b.citat || "").trim().slice(0, 6000);
-            const citatHlavicka = String(b.citatHlavicka || "").trim().slice(0, 200);
+            let citat = String(b.citat || "").trim().slice(0, 6000);
+            let citatHlavicka = String(b.citatHlavicka || "").trim().slice(0, 200);
+            // Návrh od Jarvisa text pôvodného mailu v prehliadači nemá — cituje ho server.
+            if (b.citujPovodny && e && !citat) {
+              citat = ((await tela(DB, [e], 6000).catch(() => null))?.get(e.uid)?.text || "").trim().slice(0, 6000);
+              if (citat) citatHlavicka = `${new Date(e.datum).toLocaleString("cs-CZ", { timeZone: "Europe/Prague", day: "numeric", month: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" })} napsal(a) ${e.odMeno || e.odMail}:`;
+            }
             const telo = citat ? `${text}\n\n${[citatHlavicka, ...citat.split("\n")].filter((r, i) => i > 0 || r).map((r) => `> ${r}`).join("\n")}` : text;
             /**
              * HTML podoba — návrh A (Jerry, 12. 11. 2026). Logo a fotka toho,

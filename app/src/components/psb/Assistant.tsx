@@ -12,6 +12,7 @@ import {
   saveVzasSetting, saveZaver, sendChat, vyhodnotZaver,
 } from "../../lib/psb/client";
 import { C, mix } from "../../lib/psb/theme";
+import { MailNavrh } from "./MailNavrh";
 import type { Actions } from "./App";
 import { nastavPnlBunku, pnlOverridesNaUlozenie } from "../../lib/psb/vzas";
 import { ZABER_MAPA } from "../../lib/psb/zabery";
@@ -20,7 +21,7 @@ import * as Sk from "../../lib/psb/sklonovanie";
 import { kampanCelaZBloku, kontrolaKampane, popisKampane, zalozCeluKampan, type KampanCela } from "../../lib/psb/kampanCela";
 
 type ParsedAction = {
-  type: "ack-anomaly" | "unack-anomaly" | "set-override" | "zapis-zaver" | "vyhodnot-zaver" | "novy-ciel" | "kronika" | "odloz-anomaliu" | "uprav-pnl" | "zarad-pohyby" | "mkt-znacka" | "spusti-kampan" | "zastav-kampan" | "naplanuj-obsah" | "uloz-plan" | "reklama-rozpocet" | "reklama-cielenie" | "reklama-nova" | "reklama-stav" | "prompt-claude" | "kampan-cela";
+  type: "ack-anomaly" | "unack-anomaly" | "set-override" | "zapis-zaver" | "vyhodnot-zaver" | "novy-ciel" | "kronika" | "odloz-anomaliu" | "uprav-pnl" | "zarad-pohyby" | "mkt-znacka" | "spusti-kampan" | "zastav-kampan" | "naplanuj-obsah" | "uloz-plan" | "reklama-rozpocet" | "reklama-cielenie" | "reklama-nova" | "reklama-stav" | "prompt-claude" | "kampan-cela" | "mail-odpoved";
   label: string;
   done?: boolean;
   key?: string;
@@ -118,6 +119,14 @@ function fileToDataUrl(f: File): Promise<string> {
 // Client fields the assistant is allowed to edit (must match /api/override ALLOWED).
 const OVERRIDE_FIELDS = new Set(["status", "specialRate", "specialRateNote", "trainerNote", "contractSigned", "primaryTrainer", "bitcoin"]);
 
+/**
+ * Návrh mailu žije v kartičke, nie v texte bubliny. Bez tohto by Jarvis pri
+ * „skráť to“ nevidel ani svoj návrh, ani čo v ňom človek medzitým prepísal.
+ */
+const sNavrhomMailu = (m: Msg): string => [m.text, ...(m.actions || [])
+  .filter((a) => a.type === "mail-odpoved" && a.data)
+  .map((a) => "```psb-action\n" + JSON.stringify({ type: a.type, id: a.data?.id, text: a.data?.text, label: a.label }) + "\n```")].join("\n\n");
+
 // Pull ```psb-action {json}``` blocks out of the reply; return clean text + actions.
 function parseActions(raw: string): { text: string; actions: ParsedAction[] } {
   const actions: ParsedAction[] = [];
@@ -184,6 +193,8 @@ function parseActions(raw: string): { text: string; actions: ParsedAction[] } {
         // WordPress, prehliadač). Klik ho len skopíruje; nič sa nevykoná.
         } else if (o?.type === "prompt-claude" && String(o.text || "").trim().length >= 20) {
           actions.push({ type: "prompt-claude", label: label || "Skopírovať zadanie pre Claude Code", data: o });
+        } else if (o?.type === "mail-odpoved" && typeof o.id === "string" && o.id && String(o.text || "").trim().length > 2) {
+          actions.push({ type: "mail-odpoved", label, data: { id: o.id, text: String(o.text) } });
         } else if (o?.type === "mkt-znacka" && typeof o.text === "string" && /^\d{4}-\d{2}-\d{2}$/.test(String(o.datum))) {
           actions.push({ type: "mkt-znacka", label, data: o });
         }
@@ -665,7 +676,7 @@ export function useAssistantChat(
     abortRef.current = ctrl;
     const setLast = (patch: Msg) => setMsgs((m) => { const n = m.slice(); n[n.length - 1] = patch; return n; });
     const res = await sendChat(
-      history.map((m) => ({ role: m.role, content: m.text, images: m.images })),
+      history.map((m) => ({ role: m.role, content: sNavrhomMailu(m), images: m.images })),
       context,
       // Live update — strip any (possibly partial) action block from the visible text.
       (full) => setLast({ role: "assistant", text: full.replace(/```psb-action[\s\S]*$/, "").trimEnd() }),
@@ -702,6 +713,9 @@ export function useAssistantChat(
   // vidí potvrdenie, že klik niečo urobil.
   const oznamVysledok = (text: string) =>
     setMsgs((m) => [...m, { role: "user", text: `[appka] ${text}`, systemova: true }]);
+
+  const upravAkciu = (mi: number, ai: number, zmena: Partial<ParsedAction>) =>
+    setMsgs((prev) => prev.map((m, i) => (i === mi && m.actions ? { ...m, actions: m.actions.map((a, j) => (j === ai ? { ...a, ...zmena } : a)) } : m)));
 
   function runAction(mi: number, ai: number) {
     setMsgs((prev) => {
@@ -1045,7 +1059,7 @@ export function useAssistantChat(
     ].join(" · ");
   }
 
-  return { pripraveny, msgs, setMsgs, input, setInput, busy, stav, deep, setDeep, pending, setPending, attach, setAttach, ask, runAction, confirmImport, handleIncoming, floatingOpen, setFloatingOpen, otvorPrazdny, kategoria, setKategoria, chats, chatId, newChat, upravSpravu, vetvi, presunChat, zastav, openChat, zvyraznit, setZvyraznit, jeKlient, zachovajOkno, spotrebujZachovaj, deleteChat, archiveChat, spracujDennik };
+  return { pripraveny, msgs, setMsgs, input, setInput, busy, stav, deep, setDeep, pending, setPending, attach, setAttach, ask, runAction, upravAkciu, oznamVysledok, confirmImport, handleIncoming, floatingOpen, setFloatingOpen, otvorPrazdny, kategoria, setKategoria, chats, chatId, newChat, upravSpravu, vetvi, presunChat, zastav, openChat, zvyraznit, setZvyraznit, jeKlient, zachovajOkno, spotrebujZachovaj, deleteChat, archiveChat, spracujDennik };
 }
 
 // ── The conversation UI (messages + input) — used by both the floating panel and
@@ -1057,7 +1071,7 @@ const NAVRHY_OTAZOK = [
 ];
 
 export function ChatConversation({ chat, autoFocus, onClientClick, onNavigate, onKampan }: { chat: AssistantChat; autoFocus?: boolean; onClientClick?: (name: string) => void; onNavigate?: (tab: string, sub?: string) => void; onKampan?: (n: NavrhKampane) => void }) {
-  const { msgs, input, setInput, busy, stav, deep, setDeep, pending, setPending, attach, setAttach, ask, runAction, confirmImport, handleIncoming, upravSpravu, vetvi, zastav, zvyraznit, setZvyraznit, jeKlient } = chat;
+  const { msgs, input, setInput, busy, stav, deep, setDeep, pending, setPending, attach, setAttach, ask, runAction, upravAkciu, oznamVysledok, confirmImport, handleIncoming, upravSpravu, vetvi, zastav, zvyraznit, setZvyraznit, jeKlient } = chat;
   // Ktorá odoslaná otázka sa práve prepisuje. Zámerne len jedna — dve
   // rozpísané opravy naraz by sa navzájom prepísali pri odoslaní.
   const [upravujem, setUpravujem] = useState<number | null>(null);
@@ -1274,7 +1288,15 @@ export function ChatConversation({ chat, autoFocus, onClientClick, onNavigate, o
                 </button>
               </div>
             )}
-            {m.actions?.map((a, ai) => a.type === "kampan-cela" && !a.done && a.data ? (
+            {m.actions?.map((a, ai) => a.type === "mail-odpoved" && !a.done && a.data ? (
+              <MailNavrh key={ai} id={String(a.data.id)} text={String(a.data.text)}
+                onText={(t) => upravAkciu(mi, ai, { data: { ...a.data, text: t } })}
+                onOdoslane={(komu, predmet) => {
+                  upravAkciu(mi, ai, { done: true });
+                  oznamVysledok(`Mail odišiel na ${komu} · ${predmet}`);
+                  oznam("email");
+                }} />
+            ) : a.type === "kampan-cela" && !a.done && a.data ? (
               <div key={ai} style={{ marginTop: 6 }}>
                 <button onClick={() => setKontrolaKampanePre((x) => (x === `${mi}-${ai}` ? null : `${mi}-${ai}`))}
                   style={{ display: "block", width: "100%", textAlign: "left", padding: "8px 11px", borderRadius: 9, cursor: "pointer", fontSize: 12.5, fontWeight: 600, border: `1px solid ${C.accent}`, background: mix(C.accent, 14), color: C.accentLight }}>
