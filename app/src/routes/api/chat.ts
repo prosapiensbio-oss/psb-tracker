@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { SCHEMA_DB } from "../../lib/psb/schemaDb";
 
-import { isAuthed, unauthorized } from "../../lib/psb/auth.server";
+import { currentUser, unauthorized } from "../../lib/psb/auth.server";
 import { PSB_KNOWLEDGE } from "../../lib/psb/knowledge";
 import { IDS_KNIH, registerKniznice, textKnihy } from "../../lib/psb/kniznica";
 import type { D1Database } from "@cloudflare/workers-types";
@@ -12,6 +12,7 @@ import { blokyNaSpravu, type StreamBlok } from "../../lib/psb/chatBloky";
 import { brief } from "../../lib/psb/zamerania";
 import { dnesPraha } from "../../lib/psb/cas";
 import { bezpecnySql } from "../../lib/psb/bezpecnySql";
+import { citajGmail } from "../../lib/psb/gmail.server";
 import { citajMail } from "../../lib/psb/jarvisMail.server";
 import { ZAPISUJ_PRAVIDLA } from "../../lib/psb/jarvisRano";
 import { tela } from "./email";
@@ -569,6 +570,20 @@ const TOOLS = [
     },
   },
   {
+    name: "citaj_gmail",
+    description:
+      `Prečítaj maily z druhej schránky prosapiensbio@gmail.com (len čítanie; upozornenia služieb, faktúry, účty, web). ` +
+      `Bez hladaj vráti najnovšie bez reklám, s hladaj aj reklamy. Odpoveď sa odtiaľ poslať nedá — keď ju Jerry chce, napíš mu text do rozhovoru, nie blok mail-odpoved. Prihlasovacie kódy, heslá a odkazy na ich obnovu nikdy neopisuj.`,
+    input_schema: {
+      type: "object",
+      properties: {
+        hladaj: { type: "string", description: "Meno, adresa alebo slovo." },
+        dni: { type: "number", description: "Koľko dní dozadu, 1–60, predvolene 3." },
+        preco: { type: "string", description: "Jedna veta, čo zisťuješ — ukáže sa používateľovi." },
+      },
+    },
+  },
+  {
     name: "otvor_knihu",
     description:
       `Načítaj PLNÉ poznámky ku knihe z Jerryho knižnice (id z registra v systémovom prompte). ` +
@@ -640,6 +655,10 @@ async function spustiNastroj(name: string, input: Record<string, unknown>): Prom
     const { DB } = bindings();
     if (!DB) return "Databáza nie je dostupná.";
     try { return await citajMail(DB, input, tela); } catch (e) { return `Maily sa nepodarilo prečítať: ${String(e).slice(0, 200)}`; }
+  }
+  if (name === "citaj_gmail") {
+    const t = await citajGmail(Number(input.dni) || 3, String(input.hladaj || ""), 10, 2500);
+    return t === null ? "Gmail ešte nie je pripojený (chýba heslo aplikácie)." : t || "V schránke nič také nie je.";
   }
   if (name === "otvor_knihu") {
     const id = String(input.id || "");
@@ -812,7 +831,10 @@ export const Route = createFileRoute("/api/chat")({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        if (!(await isAuthed(request))) return unauthorized();
+        const kto = await currentUser(request);
+        if (!kto) return unauthorized();
+        // Gmail je Jerryho: chodia doň aj prihlasovacie kódy a účty.
+        const nastroje = kto.toLowerCase() === "jerry" && bindings().GMAIL_HESLO ? TOOLS : TOOLS.filter((t) => t.name !== "citaj_gmail");
         const key = bindings().ANTHROPIC_API_KEY;
         if (!key) return Response.json({ ok: false, error: "no_key" }, { status: 200 });
 
@@ -1025,7 +1047,7 @@ export const Route = createFileRoute("/api/chat")({
                     // Nástroje ostávajú aj v poslednom kole — ich odobratie
                     // zneplatnilo cache celého promptu (nástroje sú na jeho
                     // začiatku). `tool_choice: none` cache nástrojov a systému drží.
-                    tools: TOOLS,
+                    tools: nastroje,
                     ...(uzLenOdpoved ? { tool_choice: { type: "none" } } : {}),
                     // Tretí bod: rastúca konverzácia (výsledky nástrojov) sa
                     // v ďalšom kole číta z cache, nie platí znova.
@@ -1074,7 +1096,7 @@ type Blok = StreamBlok;
                       // (hľadanie na webe) sa musia vrátiť BEZ ZMENY — nedajú
                       // sa poskládať z častí, ktoré tu modelujeme.
                       bloky[evt.index] = { type: cb.type, text: "", thinking: "", id: cb.id, name: cb.name, _json: "", _raw: cb };
-                      if (cb.type === "tool_use") posli({ s: cb.name === "otvor_knihu" ? "Otváram knihu…" : cb.name === "citaj_mail" ? "Čítam maily…" : "Pozerám do dát…" });
+                      if (cb.type === "tool_use") posli({ s: cb.name === "otvor_knihu" ? "Otváram knihu…" : cb.name === "citaj_mail" || cb.name === "citaj_gmail" ? "Čítam maily…" : "Pozerám do dát…" });
                       else if (cb.type === "server_tool_use" && cb.name === "web_search") posli({ s: "Hľadám na webe…" });
                       else if (cb.type === "server_tool_use" && cb.name === "web_fetch") posli({ s: "Otváram stránku…" });
                       else if (cb.type === "web_fetch_tool_result") {
@@ -1146,7 +1168,7 @@ type Blok = StreamBlok;
                   let inp: Record<string, unknown> = {};
                   try { inp = JSON.parse(b._json || "{}"); } catch { /* prázdne */ }
                   if (typeof inp.preco === "string" && inp.preco) posli({ s: inp.preco.slice(0, 90) });
-                  const out = await spustiNastroj(b.name || "", inp);
+                  const out = nastroje.some((t) => t.name === b.name) ? await spustiNastroj(b.name || "", inp) : "Tento nástroj tu nie je.";
                   vysledky.push({ type: "tool_result", tool_use_id: b.id, content: out });
                   ping();
                 }

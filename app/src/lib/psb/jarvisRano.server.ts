@@ -2,6 +2,7 @@ import type { D1Database } from "@cloudflare/workers-types";
 
 import { dnesPraha, posunDen as posun, terazPraha } from "./cas";
 import { deriveClients } from "./compute";
+import { citajGmail } from "./gmail.server";
 import { citajMail } from "./jarvisMail.server";
 import { preTrenera } from "./registerServer";
 import type { rannyRegister } from "./rannyRegister.server";
@@ -48,6 +49,7 @@ export async function podkladyRana(DB: D1Database, r: Rano, trener: string, tela
   if (ids.length) {
     try { maily = await citajMail(DB, { ids }, tela); } catch (e) { maily = `Maily sa nepodarilo prečítať: ${String(e).slice(0, 150)}`; }
   }
+  const gmail = await citajGmail(2);
   let vcera = "";
   try {
     const m = JSON.parse(String((vc.results as unknown as { messages: string }[])[0]?.messages || "[]")) as { role: string; text: string }[];
@@ -65,7 +67,7 @@ export async function podkladyRana(DB: D1Database, r: Rano, trener: string, tela
     zvykne: spomenuti.map((c) => ({ klient: c.name, kedy: zvyknutyCas(treningy.filter((u) => u.klient === c.name && u.zaciatok.slice(0, 10) < den).map((u) => u.zaciatok)) })).filter((x) => x.kedy),
     pauzy: klienti.filter((c) => c.status === "Pauza").map((c) => ({ klient: c.name, do: c.pauseUntil || "" })),
     dennik: (dn.results as unknown as { client_name: string; note: string; created_at: string }[]).map((x) => ({ kedy: x.created_at, klient: x.client_name, zapis: x.note.slice(0, 300) })),
-    maily, pocetMailov: ids.length, vcera,
+    maily, pocetMailov: ids.length, gmail, vcera,
     tema: r.tema.tema,
   };
 }

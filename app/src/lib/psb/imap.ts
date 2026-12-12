@@ -112,6 +112,10 @@ const uvodzovky = (s: string) => `"${String(s).replace(/([\\"])/g, "\\$1")}"`;
 export async function stiahniSpravy(opts: {
   host: string; port?: number; user: string; heslo: string;
   odKedy: Date; priecinok?: string; limit?: number; kurzor?: KurzorSchranky | null;
+  /** Hľadanie v reči Gmailu (X-GM-RAW) namiesto dátumu. Len imap.gmail.com. */
+  gmail?: string;
+  /** Vždy posledných `limit` správ, bez dočítavania od najstaršej. */
+  najnovsie?: boolean;
 }): Promise<{ spravy: ImapSprava[]; kurzor: KurzorSchranky; zostava: number }> {
   const s = new Spojenie(opts.host, opts.port || 993);
   try {
@@ -120,9 +124,10 @@ export async function stiahniSpravy(opts: {
     const validity = uidValidity(await s.prikaz(`SELECT ${uvodzovky(opts.priecinok || "INBOX")}`));
     // Iné UIDVALIDITY = server prečísloval schránku, starý kurzor neznamená nič.
     const odUid = opts.kurzor && opts.kurzor.validity === validity ? opts.kurzor.uid : 0;
-    const hladaj = await s.prikaz(`UID SEARCH SINCE ${imapDatum(opts.odKedy)}`);
+    const hladaj = await s.prikaz(opts.gmail ? `UID SEARCH X-GM-RAW ${uvodzovky(opts.gmail)}` : `UID SEARCH SINCE ${imapDatum(opts.odKedy)}`);
     const riadok = /^\* SEARCH([\d ]*)/m.exec(hladaj);
-    const uids = (riadok?.[1] || "").trim().split(/\s+/).filter(Boolean);
+    const vsetky = (riadok?.[1] || "").trim().split(/\s+/).filter(Boolean);
+    const uids = opts.najnovsie ? vsetky.slice(-(opts.limit || 40)) : vsetky;
     const { vybrane, zostava, novyKurzor } = vyberUidy(uids, opts.limit || 40, odUid);
     const out: ImapSprava[] = [];
     for (const uid of vybrane) {

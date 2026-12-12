@@ -36,6 +36,8 @@ type AppEnv = {
   // Fio API — token k JEDNÉMU účtu s právom „Sledování účtu" (len čítanie).
   // Secret, nikdy v databáze: kto ho má, vidí všetky pohyby na účte.
   FIO_TOKEN?: string;
+  // Heslo aplikácie ku Gmailu prosapiensbio@ — Jarvis z neho len číta (gmail.server.ts).
+  GMAIL_HESLO?: string;
   // Workers AI — obrázok do titulky. Väzba, nie kľúč: beží na tom istom účte
   // ako appka. Chýba len vtedy, keď nie je vo `wrangler.jsonc`.
   AI?: { run: (model: string, vstup: Record<string, unknown>) => Promise<unknown> };
