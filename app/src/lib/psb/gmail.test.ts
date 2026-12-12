@@ -35,4 +35,7 @@ describe("gmail", () => {
     expect(v.predmet).toBe("Alert");
     expect(v.text).toBe("Ahoj\nFrom: podvod@x.cz\nNová verzia pluginu");
   });
+  it("čas mailu je pražský", () => {
+    expect(gmailPreJarvisa([m({ datum: "Sat, 12 Dec 2026 21:05:00 +0000" })])).toContain("22:05");
+  });
 });
