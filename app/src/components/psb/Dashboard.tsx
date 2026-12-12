@@ -1,4 +1,5 @@
 import { oznam } from "../../lib/psb/obnovaSignal";
+import { DveOkna } from "./DveOkna";
 import { JarvisDnes } from "./JarvisDnes";
 import { otvorNahlad } from "../../lib/psb/nahladOkno";
 import { SmsPoUvodnom } from "./SmsPoUvodnom";
@@ -2010,11 +2011,9 @@ export function Dashboard({
         uzavrety={pristroje.uzavrety}
         onUzavrety={() => onNavigate("vzas", "pnl")}
         registerPanel={jarvisVedla ? (
-          // Vedľa seba, kým sa zmestia; na telefóne je Jarvis prvý (wrap-reverse otočí aj zarovnanie: flex-end = hore).
-          <div style={{ display: "flex", flexWrap: "wrap-reverse", columnGap: 12, alignItems: "flex-end" }}>
-            <div style={{ flex: "1.25 1 460px", minWidth: 0 }}>{registerPas}{kalRiadok}</div>
-            <div style={{ flex: "1 1 400px", minWidth: 0 }}><JarvisDnes chat={assistantChat} onClientClick={onClientClick} onNavigate={onNavigate} /></div>
-          </div>
+          <DveOkna kluc="psb-dnes-okna" menoVlavo="Notifikácie" menoVpravo="Jarvis" farbaVlavo={kriticke.length ? C.red : undefined}
+            vlavo={<>{registerPas}{kalRiadok}</>}
+            vpravo={<JarvisDnes chat={assistantChat} onClientClick={onClientClick} onNavigate={onNavigate} />} />
         ) : <>{registerPas}{kalRiadok}</>}
         /* Koniec balíčka zostal POD prístrojmi, hoci register sa presunul nad
            ne. Je to jediná karta, ktorá hovorí o peniazoch, čo sa dajú získať
