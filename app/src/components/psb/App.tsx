@@ -3337,6 +3337,7 @@ function skupinaFaktur(
   }, [authed, ranoSignal]); // eslint-disable-line react-hooks/exhaustive-deps
   // Clicking a client name in a bot reply → open that client in Klienti + pop the
   // floating chat open (so the conversation follows you onto the new tab).
+  const jarvisVedla = chat.asistent && ktoSom?.toLowerCase() === "jerry";
   const onClientClick = (name: string) => {
     navigate("klienti", undefined, { client: name, nonce: Date.now() });
     chat.setFloatingOpen(true);
@@ -3591,7 +3592,7 @@ function skupinaFaktur(
         })()}
         {obsahZalozky !== active ? <KostraObrazovky /> : (<>
         {active === "dashboard" && (
-          <Dashboard trainer={trainer} onTrainer={setTrainer} data={data} clients={clients} kalendar={kalUdalosti} buduceTreningy={buduceTreningy} kalZmeny={kalZmeny} kalNevysvetlene={kalNevysvetlene} register={registerNaDnes} sixM={sixM} capacity={capacity} actions={actions} onNavigate={navigate} assistantChat={chat} onClientClick={onClientClick} onVypisKlientovi={(m) => { setVypisPredvolba(m); setActive("workspace"); }} />
+          <Dashboard trainer={trainer} onTrainer={setTrainer} data={data} clients={clients} kalendar={kalUdalosti} buduceTreningy={buduceTreningy} kalZmeny={kalZmeny} kalNevysvetlene={kalNevysvetlene} register={registerNaDnes} sixM={sixM} capacity={capacity} actions={actions} onNavigate={navigate} assistantChat={chat} jarvisVedla={jarvisVedla} onClientClick={onClientClick} onVypisKlientovi={(m) => { setVypisPredvolba(m); setActive("workspace"); }} />
         )}
 
         {/* Bitcoinová evidencia vnútri Kokpitu (Jerry, 6. 9. 2026 — jedno okno).
@@ -3676,7 +3677,7 @@ function skupinaFaktur(
         isté dvakrát a rozišli by sa pri rolovaní a písaní.
       */}
       {active !== "jarvis" && (
-        <Assistant chat={chat} onClientClick={onClientClick} onNavigate={(tab2, sub) => navigate(tab2, sub)} bezSpustaca={!!mobil} />
+        <Assistant chat={chat} onClientClick={onClientClick} onNavigate={(tab2, sub) => navigate(tab2, sub)} bezSpustaca={!!mobil || (jarvisVedla && active === "dashboard")} />
       )}
     </div>
     </ObdobieCtx.Provider>

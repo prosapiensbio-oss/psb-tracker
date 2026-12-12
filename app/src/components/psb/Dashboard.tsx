@@ -1,4 +1,5 @@
 import { oznam } from "../../lib/psb/obnovaSignal";
+import { JarvisDnes } from "./JarvisDnes";
 import { otvorNahlad } from "../../lib/psb/nahladOkno";
 import { SmsPoUvodnom } from "./SmsPoUvodnom";
 import { nazovProduktu } from "../../lib/psb/nazvyProduktov";
@@ -455,6 +456,7 @@ export function Dashboard({
   onNavigate,
   onVypisKlientovi,
   assistantChat,
+  jarvisVedla,
   onClientClick,
   trainer,
   onTrainer,
@@ -475,6 +477,8 @@ export function Dashboard({
   /** „Napísať" z karty „Balíček dojde" — otvorí stôl klienta s výpisom. */
   onVypisKlientovi?: (meno: string) => void;
   assistantChat: AssistantChat;
+  /** Jarvis s rannou správou vedľa Notifikácií — len Jerry. */
+  jarvisVedla?: boolean;
   onClientClick: (name: string) => void;
   trainer: string;
   onTrainer: (t: string) => void;
@@ -487,7 +491,10 @@ export function Dashboard({
   const [registerExpanded, setRegisterExpanded] = useState(false);
   // Zabalený register. Východzí stav je zavretý (Jerry, 12. 8.) — pás nad ním
   // aj tak povie, či niečo horí, takže sa nedá prehliadnuť tým, že je zbalený.
-  const [registerOtvoreny, setRegisterOtvoreny] = useState(false);
+  // Kým človek sám neklikne: vedľa Jarvisa na PC sú notifikácie rozbalené,
+  // inak by vedľa neho ostala prázdna plocha. Na telefóne a inde zbalené.
+  const [registerKlik, setRegisterOtvoreny] = useState<boolean | null>(null);
+  const registerOtvoreny = registerKlik ?? (!!jarvisVedla && typeof window !== "undefined" && window.innerWidth >= 1000);
   // "prijate" = cash received (= PTminder "Payments" / tržby) — the default; "vyfakturovane" = value of trained sessions.
   const [earnMode, setEarnMode] = useState<"vyfakturovane" | "prijate">("prijate");
   const [arranging, setArranging] = useState(false);
@@ -1926,7 +1933,7 @@ export function Dashboard({
   const registerPas = (open.length === 0 && !showAcked) ? registerPanel : (
     <div style={{ marginBottom: 12 }}>
       <button
-        onClick={() => setRegisterOtvoreny((v) => !v)}
+        onClick={() => setRegisterOtvoreny(!registerOtvoreny)}
         style={{
           display: "flex", alignItems: "center", gap: 10, width: "100%",
           padding: "10px 13px", cursor: "pointer",
@@ -2002,7 +2009,13 @@ export function Dashboard({
         vyzaduju={{ kritickych: kriticke.length }}
         uzavrety={pristroje.uzavrety}
         onUzavrety={() => onNavigate("vzas", "pnl")}
-        registerPanel={<>{registerPas}{kalRiadok}</>}
+        registerPanel={jarvisVedla ? (
+          // Vedľa seba, kým sa zmestia; na telefóne je Jarvis prvý (wrap-reverse otočí aj zarovnanie: flex-end = hore).
+          <div style={{ display: "flex", flexWrap: "wrap-reverse", columnGap: 12, alignItems: "flex-end" }}>
+            <div style={{ flex: "1.25 1 460px", minWidth: 0 }}>{registerPas}{kalRiadok}</div>
+            <div style={{ flex: "1 1 400px", minWidth: 0 }}><JarvisDnes chat={assistantChat} onClientClick={onClientClick} onNavigate={onNavigate} /></div>
+          </div>
+        ) : <>{registerPas}{kalRiadok}</>}
         /* Koniec balíčka zostal POD prístrojmi, hoci register sa presunul nad
            ne. Je to jediná karta, ktorá hovorí o peniazoch, čo sa dajú získať
            zajtra — v mriežke sa dala presunúť, skryť aj prepnúť preč, a tým
