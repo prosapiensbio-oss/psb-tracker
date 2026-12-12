@@ -10,6 +10,8 @@ import { stiahniSpravy } from "./imap";
 export async function citajGmail(dni: number, hladaj = "", limit = 12, znakov = 900): Promise<string | null> {
   const heslo = (bindings().GMAIL_HESLO || "").replace(/\s+/g, "");
   if (!heslo) return null;
+  // Heslo aplikácie má vždy 16 písmen. 12. 12. 2026 sem omylom prišiel kľúč k AI — cudzí kľúč sa Googlu neposiela.
+  if (!/^[a-z]{16}$/i.test(heslo)) return `Schránka ${GMAIL_ADRESA} nie je pripojená: uložené heslo nie je heslo aplikácie z Googlu (16 písmen).`;
   try {
     const { spravy } = await stiahniSpravy({
       host: "imap.gmail.com", user: GMAIL_ADRESA, heslo, odKedy: new Date(), limit,
