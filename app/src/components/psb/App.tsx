@@ -3328,7 +3328,7 @@ function skupinaFaktur(
   // Keď Jarvis založí príspevok, návrat sa spresní naň — inak by tlačidlo
   // otvorilo prázdny slot tej bunky a Jerry by si nový návrh hľadal sám.
   const chat = useAssistantChat(aiContext, actions, (mesiac, faza, napadId) =>
-    setNavratDoMapy({ mesiac, faza, napadId }));
+    setNavratDoMapy({ mesiac, faza, napadId }), undefined, ktoSom);
   // Reklamný agent (10. 10. 2026) — druhá, pevná konverzácia vedľa dozoru
   // v Marketing → Dozor reklám. Nemieša sa s hlavným Jarvisom.
   const chatReklama = useAssistantChat(aiContext, actions, undefined, REKLAMA_AGENT);
@@ -3337,7 +3337,7 @@ function skupinaFaktur(
   }, [authed, ranoSignal]); // eslint-disable-line react-hooks/exhaustive-deps
   // Clicking a client name in a bot reply → open that client in Klienti + pop the
   // floating chat open (so the conversation follows you onto the new tab).
-  const jarvisVedla = chat.asistent && ktoSom?.toLowerCase() === "jerry";
+  const jarvisVedla = chat.asistent;
   const onClientClick = (name: string) => {
     navigate("klienti", undefined, { client: name, nonce: Date.now() });
     chat.setFloatingOpen(true);

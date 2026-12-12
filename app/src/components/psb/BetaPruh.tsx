@@ -15,7 +15,7 @@ import { C } from "../../lib/psb/theme";
  * inak pruh o pol roka klame rovnako, ako klamal text pod P&L.
  */
 const SKUSA_SA: { text: string; tab: string; sub: string }[] = [
-  { text: "Jarvis: ranná správa, hlasovka a zápis toho, čo mu povieš", tab: "jarvis", sub: "rano" },
+  // Jarvis (ranná správa, hlasovka, zápis) je naostro od 12. 12. 2026 — nič sa neskúša.
   // Prezentácia uzávierky A naostro od 12. 11. 2026 — nič sa neskúša.
   // Moja dochádzka je naostro od 14. 11. 2026 — nič sa neskúša.
   // Kalendár v profile klienta je naostro od 26. 11. 2026 — nič sa neskúša.

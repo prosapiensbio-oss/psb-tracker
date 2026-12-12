@@ -14,7 +14,6 @@ import {
 import { C, mix } from "../../lib/psb/theme";
 import { MailNavrh } from "./MailNavrh";
 import { HlasTlacidlo } from "./HlasTlacidlo";
-import { jeBeta } from "../../lib/psb/beta";
 import { JARVIS_RANO_NAOSTRO, RANO, jeMenovany, klientInfo } from "../../lib/psb/jarvisRano";
 import type { Actions } from "./App";
 import { nastavPnlBunku, pnlOverridesNaUlozenie } from "../../lib/psb/vzas";
@@ -381,6 +380,8 @@ export function useAssistantChat(
    * (localStorage panela, hĺbky ani zoznamu rozhovorov).
    */
   pevny?: { id: string; kategoria: string; nazov: string },
+  /** Prihlásené konto — rannú správu, hlasovku a zápis bez kliku má zatiaľ len Jerry. */
+  kto?: string | null,
 ) {
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [input, setInput] = useState("");
@@ -393,8 +394,8 @@ export function useAssistantChat(
   // Čo práve robí — "Pozerám do dát…", dôvod dopytu, "Otváram knihu…".
   // Bez toho vyzerá nástrojové kolo ako zamrznutá appka.
   const [stav, setStav] = useState("");
-  /** Zápis bez kliku, hlasovka a ranná správa: zatiaľ len v bete (12. 12. 2026). */
-  const asistent = (JARVIS_RANO_NAOSTRO || jeBeta()) && !pevny;
+  /** Zápis bez kliku, hlasovka a ranná správa. */
+  const asistent = JARVIS_RANO_NAOSTRO && !pevny && kto?.toLowerCase() === "jerry";
   /** Ranná správa: „" = nič, „nacitavam", inak veta, prečo neprišla. */
   const [ranoStav, setRanoStav] = useState("");
   useEffect(() => {
@@ -639,7 +640,7 @@ export function useAssistantChat(
     const r = await nacitajRano();
     if (!r.ok || !r.id || !r.messages) {
       setRanoStav(r.error === "no_key"
-        ? "V bete chýba kľúč k AI, preto Jarvis nevie rannú správu napísať."
+        ? "Chýba kľúč k AI, preto Jarvis nevie rannú správu napísať."
         : "Ranná správa teraz neprišla. Skús to o chvíľu znova.");
       console.error("ranná správa:", r.error);
       return;

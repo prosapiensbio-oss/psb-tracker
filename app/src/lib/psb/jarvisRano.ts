@@ -13,10 +13,10 @@
 import { normMeno } from "./emailTriedenie";
 
 /**
- * Kým je `false`, ranná správa, hlasovka a zápis bez kliku žijú len v bete
- * a na telefón chodí doterajší zoznam. Prepína sa jedným miestom.
+ * Naostro od 12. 12. 2026. `false` = vypínač: ranná správa, hlasovka a zápis
+ * bez kliku zmiznú a na telefón zase príde zoznam.
  */
-export const JARVIS_RANO_NAOSTRO = false;
+export const JARVIS_RANO_NAOSTRO = true;
 
 export const RANO = "rano";
 export const ranoId = (kto: string, den: string) => `rano-${kto.trim().toLowerCase()}-${den}`;
