@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { audit } from "../../lib/psb/audit.server";
 import { currentUser, isAuthed, unauthorized } from "../../lib/psb/auth.server";
 import { bindings } from "../../lib/bindings.server";
+import { RANO } from "../../lib/psb/jarvisRano";
 
 // Jarvisova pamäť — chaty aj závery. Jeden endpoint, lebo obe veci sa vždy
 // načítavajú spolu pri otvorení appky a druhá požiadavka by bola zbytočná.
@@ -43,7 +44,9 @@ export const Route = createFileRoute("/api/jarvis-memory")({
           // vymazaná. To je horšie než chýbajúci príznak, tak sa pri chybe
           // skúsi raz bez neho.
           const chaty = async () => {
-            const zoStlpcom = "SELECT id, title, messages, archived, kategoria, updated_at FROM jarvis_chats ORDER BY (id = 'reklama-agent') DESC, updated_at DESC LIMIT 60";
+            // Ranná správa pribúda každý deň; staršie než týždeň by zo zoznamu vytlačili
+            // rozhovory, ktoré Jerry naozaj viedol. V databáze ostávajú.
+            const zoStlpcom = "SELECT id, title, messages, archived, kategoria, updated_at FROM jarvis_chats WHERE COALESCE(kategoria, '') <> 'rano' OR updated_at > datetime('now', '-7 days') ORDER BY (id = 'reklama-agent') DESC, updated_at DESC LIMIT 60";
             const bezNeho = "SELECT id, title, messages, archived, '' AS kategoria, updated_at FROM jarvis_chats ORDER BY (id = 'reklama-agent') DESC, updated_at DESC LIMIT 60";
             try { return await DB.prepare(zoStlpcom).all(); }
             catch { /* stĺpec ešte nie je — skús ho doplniť */ }
@@ -115,7 +118,12 @@ export const Route = createFileRoute("/api/jarvis-memory")({
           if (!id) return Response.json({ ok: false, error: "no_id" }, { status: 400 });
           // Obrázky sa do pamäte neukladajú — base64 by tabuľku roztrhlo a na
           // nadviazanie rozhovoru nie sú potrebné.
-          const msgs = Array.isArray(b.messages) ? (b.messages as Row[]).map((m) => ({ role: m.role, text: m.text })) : [];
+          const msgs = Array.isArray(b.messages) ? (b.messages as Row[]).map((m) => ({
+            role: m.role, text: m.text,
+            // Ranná správa si nesie aj to, čo v nej bolo na výber a čo sa už
+            // zapísalo — inak by po znovuotvorení zmizli odpovede na maily aj „vrátiť“.
+            ...(s(b.kategoria, 20) === RANO ? { ...(Array.isArray(m.actions) ? { actions: m.actions } : {}), ...(m.systemova ? { systemova: true } : {}) } : {}),
+          })) : [];
           // Keď je chat pridlhý, zahoď NAJSTARŠIE správy — nerež JSON uprostred
           // (nález z testu Jarvisa 11. 8.). `.slice(0, 400_000)` uložil nevalidný
           // JSON a čítanie chatov robí JSON.parse v jednom spoločnom try: jeden

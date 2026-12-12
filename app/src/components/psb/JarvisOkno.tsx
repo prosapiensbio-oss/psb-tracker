@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { PripravitKampan, type NavrhKampane } from "./KampanForm";
 import { C, mix } from "../../lib/psb/theme";
 import { patriDoZoznamu, ZAMERANIA } from "../../lib/psb/zamerania";
+import { RANO } from "../../lib/psb/jarvisRano";
 import { ChatConversation, type AssistantChat } from "./Assistant";
 
 /** Úzke okno (telefón): pod 760 px sa nezmestí zoznam vedľa rozhovoru, tak sa
@@ -91,6 +92,18 @@ export function JarvisOkno({
   // Na telefóne sa ukazuje len jeden panel — chat, alebo zoznam rozhovorov.
   const [mobilPohlad, setMobilPohlad] = useState<"zoznam" | "chat">("chat");
   const doChatu = () => { if (uzke) setMobilPohlad("chat"); };
+  // Na telefóne musí byť políčko na písanie NAD spodnou lištou. Pevný odpočet
+  // od výšky okna ho pod ňou schoval, len čo hore pribudol pruh (12. 12. 2026).
+  const oknoRef = useRef<HTMLDivElement>(null);
+  const [vrch, setVrch] = useState(150);
+  useLayoutEffect(() => {
+    if (!uzke) return;
+    const f = () => { const r = oknoRef.current?.getBoundingClientRect(); if (r) setVrch(Math.round(r.top + window.scrollY)); };
+    f();
+    const t = setTimeout(f, 400);
+    window.addEventListener("resize", f);
+    return () => { clearTimeout(t); window.removeEventListener("resize", f); };
+  }, [uzke, navrat]);
   const [archivOtvoreny, setArchivOtvoreny] = useState(false);
   const [menimZameranie, setMenimZameranie] = useState(false);
   /**
@@ -211,10 +224,10 @@ export function JarvisOkno({
           ← späť do {navrat.popis}
         </button>
       )}
-      <div style={{
+      <div ref={oknoRef} style={{
         display: "flex", gap: 14, alignItems: "stretch",
         // Okno má byť pracovný stôl, nie ďalšia karta, ktorou sa roluje.
-        height: navrat ? "calc(100vh - 190px)" : "calc(100vh - 150px)", minHeight: 420,
+        height: uzke ? `calc(100dvh - ${vrch + 88}px - env(safe-area-inset-bottom))` : navrat ? "calc(100vh - 190px)" : "calc(100vh - 150px)", minHeight: uzke ? 320 : 420,
       }}>
       {/* ── vľavo: priečinky a konverzácie ───────────────────────────── */}
       {(!uzke || mobilPohlad === "zoznam") && (
@@ -363,7 +376,7 @@ export function JarvisOkno({
           priečinky; prepísať zameranie rozbehnutej debaty musí byť vedomý klik,
           nie vedľajší účinok pozerania do iného zoznamu.
         */}
-        <div style={{ padding: "9px 12px", borderBottom: `1px solid ${C.border}`, background: mix(C.accent, 4) }}>
+        {chat.kategoria !== RANO && <div style={{ padding: "9px 12px", borderBottom: `1px solid ${C.border}`, background: mix(C.accent, 4) }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10 }}>
             <div style={{ minWidth: 0 }}>
               <div style={{ fontSize: 12.5, fontWeight: 600, color: C.text }}>{zam.rola}</div>
@@ -407,7 +420,7 @@ export function JarvisOkno({
               </div>
             </div>
           )}
-        </div>
+        </div>}
 
         {(chat.kategoria === "kampan" || zNavrhu) && (
           <div style={{ borderBottom: `1px solid ${C.border}`, background: mix(C.accent, 3), maxHeight: "62%", overflowY: "auto" }}>

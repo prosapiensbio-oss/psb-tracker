@@ -1,0 +1,49 @@
+import { describe, expect, it } from "bun:test";
+
+import { jeMenovany, klientInfo, naTelefon, ranoZadanie, zvyknutyCas } from "./jarvisRano";
+import { wavBase64 } from "./nahravanie";
+
+describe("zápis bez kliku", () => {
+  it("pozná klienta v skloňovanej vete aj bez diakritiky", () => {
+    expect(jeMenovany("Richard Matl", "Matl je na dovolenke, príde")).toBe(true);
+    expect(jeMenovany("Richard Matl", "s Matlom sa dohodnem v stredu")).toBe(true);
+    expect(jeMenovany("Lenka Prinosilova", "Přinosilová je chorá do konca roka")).toBe(true);
+    expect(jeMenovany("Tomaš Dvořak", "Dvorzak má po operácii")).toBe(true);
+    expect(jeMenovany("Luky Križ", "Kriz je v zahraničí")).toBe(true);
+  });
+  it("nemenovaného klienta nezapíše sám", () => {
+    expect(jeMenovany("Richard Matl", "čo mi písali do mailu?")).toBe(false);
+    expect(jeMenovany("Jan Kral", "Lenka je chorá do konca roka")).toBe(false);
+    expect(jeMenovany("Richard Matl", "")).toBe(false);
+  });
+  it("odmietne dátum v minulosti, nezmysel a zápis bez dôvodu", () => {
+    const d = "2026-12-12";
+    expect(klientInfo({ name: "A", do: "2026-12-31", poznamka: "chorá" }, d)?.do).toBe("2026-12-31");
+    expect(klientInfo({ name: "A", poznamka: "bude platiť firmou" }, d)?.do).toBe("");
+    expect(klientInfo({ name: "A", do: "2025-12-31", poznamka: "chorá" }, d)).toBeNull();
+    expect(klientInfo({ name: "A", do: "koniec roka", poznamka: "chorá" }, d)).toBeNull();
+    expect(klientInfo({ name: "A", do: "2029-01-01", poznamka: "chorá" }, d)).toBeNull();
+    expect(klientInfo({ name: "A", do: "2026-12-31" }, d)).toBeNull();
+  });
+});
+
+describe("ranná správa", () => {
+  it("na telefón ide bez blokov a značiek", () => {
+    expect(naTelefon('S «Danom Kouřilom|Dan Kouřil» to **dohodni**.\n\n```psb-action\n{"type":"mail-moznosti"}\n```')).toBe("S Danom Kouřilom to dohodni.");
+    expect(naTelefon("slovo ".repeat(200)).length).toBeLessThanOrEqual(421);
+  });
+  it("zvyčajný čas hlási až od troch rovnakých", () => {
+    expect(zvyknutyCas(["2026-12-02T16:00", "2026-11-25T16:00"])).toBe("");
+    expect(zvyknutyCas(["2026-12-02T16:00", "2026-11-25T16:00", "2026-11-18T16:00"])).toContain("streda 16:00");
+  });
+  it("prázdny deň nespadne", () => {
+    const t = ranoZadanie({ den: "2026-12-13", treningy: [], zajtra: [], register: [], uvolnene: [], zvykne: [], pauzy: [], dennik: [], maily: "", pocetMailov: 0, vcera: "", tema: "x" });
+    expect(t).toContain("nedeľa 13. 12. 2026");
+  });
+});
+
+it("WAV má hlavičku a správnu dĺžku", () => {
+  const b = atob(wavBase64(new Float32Array(160), 16000));
+  expect(b.slice(0, 4) + b.slice(8, 12)).toBe("RIFFWAVE");
+  expect(b.length).toBe(44 + 320);
+});

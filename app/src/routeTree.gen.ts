@@ -80,10 +80,12 @@ import { Route as ApiLeadWebRouteImport } from './routes/api/lead-web'
 import { Route as ApiKontrolaDatRouteImport } from './routes/api/kontrola-dat'
 import { Route as ApiKalendarMobilRouteImport } from './routes/api/kalendar-mobil'
 import { Route as ApiKalendarRouteImport } from './routes/api/kalendar'
+import { Route as ApiJarvisRanoRouteImport } from './routes/api/jarvis-rano'
 import { Route as ApiJarvisMemoryRouteImport } from './routes/api/jarvis-memory'
 import { Route as ApiJarvisDokumentRouteImport } from './routes/api/jarvis-dokument'
 import { Route as ApiInspiraciaRouteImport } from './routes/api/inspiracia'
 import { Route as ApiIngestRouteImport } from './routes/api/ingest'
+import { Route as ApiHlasRouteImport } from './routes/api/hlas'
 import { Route as ApiGoogleAdsRouteImport } from './routes/api/google-ads'
 import { Route as ApiGoogleRouteImport } from './routes/api/google'
 import { Route as ApiFotkyRouteImport } from './routes/api/fotky'
@@ -468,6 +470,11 @@ const ApiKalendarRoute = ApiKalendarRouteImport.update({
   path: '/api/kalendar',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiJarvisRanoRoute = ApiJarvisRanoRouteImport.update({
+  id: '/api/jarvis-rano',
+  path: '/api/jarvis-rano',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiJarvisMemoryRoute = ApiJarvisMemoryRouteImport.update({
   id: '/api/jarvis-memory',
   path: '/api/jarvis-memory',
@@ -486,6 +493,11 @@ const ApiInspiraciaRoute = ApiInspiraciaRouteImport.update({
 const ApiIngestRoute = ApiIngestRouteImport.update({
   id: '/api/ingest',
   path: '/api/ingest',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHlasRoute = ApiHlasRouteImport.update({
+  id: '/api/hlas',
+  path: '/api/hlas',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiGoogleAdsRoute = ApiGoogleAdsRouteImport.update({
@@ -658,10 +670,12 @@ export interface FileRoutesByFullPath {
   '/api/fotky': typeof ApiFotkyRoute
   '/api/google': typeof ApiGoogleRoute
   '/api/google-ads': typeof ApiGoogleAdsRoute
+  '/api/hlas': typeof ApiHlasRoute
   '/api/ingest': typeof ApiIngestRoute
   '/api/inspiracia': typeof ApiInspiraciaRoute
   '/api/jarvis-dokument': typeof ApiJarvisDokumentRoute
   '/api/jarvis-memory': typeof ApiJarvisMemoryRoute
+  '/api/jarvis-rano': typeof ApiJarvisRanoRoute
   '/api/kalendar': typeof ApiKalendarRoute
   '/api/kalendar-mobil': typeof ApiKalendarMobilRoute
   '/api/kontrola-dat': typeof ApiKontrolaDatRoute
@@ -763,10 +777,12 @@ export interface FileRoutesByTo {
   '/api/fotky': typeof ApiFotkyRoute
   '/api/google': typeof ApiGoogleRoute
   '/api/google-ads': typeof ApiGoogleAdsRoute
+  '/api/hlas': typeof ApiHlasRoute
   '/api/ingest': typeof ApiIngestRoute
   '/api/inspiracia': typeof ApiInspiraciaRoute
   '/api/jarvis-dokument': typeof ApiJarvisDokumentRoute
   '/api/jarvis-memory': typeof ApiJarvisMemoryRoute
+  '/api/jarvis-rano': typeof ApiJarvisRanoRoute
   '/api/kalendar': typeof ApiKalendarRoute
   '/api/kalendar-mobil': typeof ApiKalendarMobilRoute
   '/api/kontrola-dat': typeof ApiKontrolaDatRoute
@@ -869,10 +885,12 @@ export interface FileRoutesById {
   '/api/fotky': typeof ApiFotkyRoute
   '/api/google': typeof ApiGoogleRoute
   '/api/google-ads': typeof ApiGoogleAdsRoute
+  '/api/hlas': typeof ApiHlasRoute
   '/api/ingest': typeof ApiIngestRoute
   '/api/inspiracia': typeof ApiInspiraciaRoute
   '/api/jarvis-dokument': typeof ApiJarvisDokumentRoute
   '/api/jarvis-memory': typeof ApiJarvisMemoryRoute
+  '/api/jarvis-rano': typeof ApiJarvisRanoRoute
   '/api/kalendar': typeof ApiKalendarRoute
   '/api/kalendar-mobil': typeof ApiKalendarMobilRoute
   '/api/kontrola-dat': typeof ApiKontrolaDatRoute
@@ -976,10 +994,12 @@ export interface FileRouteTypes {
     | '/api/fotky'
     | '/api/google'
     | '/api/google-ads'
+    | '/api/hlas'
     | '/api/ingest'
     | '/api/inspiracia'
     | '/api/jarvis-dokument'
     | '/api/jarvis-memory'
+    | '/api/jarvis-rano'
     | '/api/kalendar'
     | '/api/kalendar-mobil'
     | '/api/kontrola-dat'
@@ -1081,10 +1101,12 @@ export interface FileRouteTypes {
     | '/api/fotky'
     | '/api/google'
     | '/api/google-ads'
+    | '/api/hlas'
     | '/api/ingest'
     | '/api/inspiracia'
     | '/api/jarvis-dokument'
     | '/api/jarvis-memory'
+    | '/api/jarvis-rano'
     | '/api/kalendar'
     | '/api/kalendar-mobil'
     | '/api/kontrola-dat'
@@ -1186,10 +1208,12 @@ export interface FileRouteTypes {
     | '/api/fotky'
     | '/api/google'
     | '/api/google-ads'
+    | '/api/hlas'
     | '/api/ingest'
     | '/api/inspiracia'
     | '/api/jarvis-dokument'
     | '/api/jarvis-memory'
+    | '/api/jarvis-rano'
     | '/api/kalendar'
     | '/api/kalendar-mobil'
     | '/api/kontrola-dat'
@@ -1292,10 +1316,12 @@ export interface RootRouteChildren {
   ApiFotkyRoute: typeof ApiFotkyRoute
   ApiGoogleRoute: typeof ApiGoogleRoute
   ApiGoogleAdsRoute: typeof ApiGoogleAdsRoute
+  ApiHlasRoute: typeof ApiHlasRoute
   ApiIngestRoute: typeof ApiIngestRoute
   ApiInspiraciaRoute: typeof ApiInspiraciaRoute
   ApiJarvisDokumentRoute: typeof ApiJarvisDokumentRoute
   ApiJarvisMemoryRoute: typeof ApiJarvisMemoryRoute
+  ApiJarvisRanoRoute: typeof ApiJarvisRanoRoute
   ApiKalendarRoute: typeof ApiKalendarRoute
   ApiKalendarMobilRoute: typeof ApiKalendarMobilRoute
   ApiKontrolaDatRoute: typeof ApiKontrolaDatRoute
@@ -1867,6 +1893,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiKalendarRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/jarvis-rano': {
+      id: '/api/jarvis-rano'
+      path: '/api/jarvis-rano'
+      fullPath: '/api/jarvis-rano'
+      preLoaderRoute: typeof ApiJarvisRanoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/jarvis-memory': {
       id: '/api/jarvis-memory'
       path: '/api/jarvis-memory'
@@ -1893,6 +1926,13 @@ declare module '@tanstack/react-router' {
       path: '/api/ingest'
       fullPath: '/api/ingest'
       preLoaderRoute: typeof ApiIngestRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/hlas': {
+      id: '/api/hlas'
+      path: '/api/hlas'
+      fullPath: '/api/hlas'
+      preLoaderRoute: typeof ApiHlasRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/google-ads': {
@@ -2134,10 +2174,12 @@ const rootRouteChildren: RootRouteChildren = {
   ApiFotkyRoute: ApiFotkyRoute,
   ApiGoogleRoute: ApiGoogleRoute,
   ApiGoogleAdsRoute: ApiGoogleAdsRoute,
+  ApiHlasRoute: ApiHlasRoute,
   ApiIngestRoute: ApiIngestRoute,
   ApiInspiraciaRoute: ApiInspiraciaRoute,
   ApiJarvisDokumentRoute: ApiJarvisDokumentRoute,
   ApiJarvisMemoryRoute: ApiJarvisMemoryRoute,
+  ApiJarvisRanoRoute: ApiJarvisRanoRoute,
   ApiKalendarRoute: ApiKalendarRoute,
   ApiKalendarMobilRoute: ApiKalendarMobilRoute,
   ApiKontrolaDatRoute: ApiKontrolaDatRoute,

@@ -8,11 +8,14 @@ import { jePlatnyCiel, jeVonkajsiOdkaz, mdOdkaz, menoOdkazu, naPlnuAdresu } from
 
 import type { AiContext } from "../../lib/psb/aiContext";
 import {
-  deleteJarvisChat, fetchJarvisMemory, fetchMonthNotes, fetchPeriods, fetchVzasSettings, saveJarvisChat, saveMonthNote,
+  deleteJarvisChat, fetchJarvisMemory, nacitajRano, zapisDoDennika, fetchMonthNotes, fetchPeriods, fetchVzasSettings, saveJarvisChat, saveMonthNote,
   saveVzasSetting, saveZaver, sendChat, vyhodnotZaver,
 } from "../../lib/psb/client";
 import { C, mix } from "../../lib/psb/theme";
 import { MailNavrh } from "./MailNavrh";
+import { HlasTlacidlo } from "./HlasTlacidlo";
+import { jeBeta } from "../../lib/psb/beta";
+import { JARVIS_RANO_NAOSTRO, RANO, jeMenovany, klientInfo } from "../../lib/psb/jarvisRano";
 import type { Actions } from "./App";
 import { nastavPnlBunku, pnlOverridesNaUlozenie } from "../../lib/psb/vzas";
 import { ZABER_MAPA } from "../../lib/psb/zabery";
@@ -21,7 +24,7 @@ import * as Sk from "../../lib/psb/sklonovanie";
 import { kampanCelaZBloku, kontrolaKampane, popisKampane, zalozCeluKampan, type KampanCela } from "../../lib/psb/kampanCela";
 
 type ParsedAction = {
-  type: "ack-anomaly" | "unack-anomaly" | "set-override" | "zapis-zaver" | "vyhodnot-zaver" | "novy-ciel" | "kronika" | "odloz-anomaliu" | "uprav-pnl" | "zarad-pohyby" | "mkt-znacka" | "spusti-kampan" | "zastav-kampan" | "naplanuj-obsah" | "uloz-plan" | "reklama-rozpocet" | "reklama-cielenie" | "reklama-nova" | "reklama-stav" | "prompt-claude" | "kampan-cela" | "mail-odpoved";
+  type: "ack-anomaly" | "unack-anomaly" | "set-override" | "zapis-zaver" | "vyhodnot-zaver" | "novy-ciel" | "kronika" | "odloz-anomaliu" | "uprav-pnl" | "zarad-pohyby" | "mkt-znacka" | "spusti-kampan" | "zastav-kampan" | "naplanuj-obsah" | "uloz-plan" | "reklama-rozpocet" | "reklama-cielenie" | "reklama-nova" | "reklama-stav" | "prompt-claude" | "kampan-cela" | "mail-odpoved" | "mail-moznosti" | "klient-info";
   label: string;
   done?: boolean;
   key?: string;
@@ -31,6 +34,10 @@ type ParsedAction = {
   value?: unknown;
   // zapis-zaver / vyhodnot-zaver / novy-ciel
   data?: Record<string, unknown>;
+  /** klient-info: ručný stav pred zápisom — na „vrátiť“. */
+  predtym?: string;
+  vratene?: boolean;
+  chyba?: string;
 };
 type Msg = {
   role: "user" | "assistant"; text: string; actions?: ParsedAction[]; images?: string[]; systemova?: boolean;
@@ -124,8 +131,14 @@ const OVERRIDE_FIELDS = new Set(["status", "specialRate", "specialRateNote", "tr
  * „skráť to“ nevidel ani svoj návrh, ani čo v ňom človek medzitým prepísal.
  */
 const sNavrhomMailu = (m: Msg): string => [m.text, ...(m.actions || [])
+  .filter((a) => a.type === "mail-moznosti" && a.data && !a.done)
+  .map((a) => `[appka] Na výber k mailu id ${a.data?.id} (${a.data?.od}): ${((a.data?.volby as Volba[]) || []).map((v) => `„${v.nazov}“: ${v.text}`).join(" | ")}`), ...(m.actions || [])
+  .filter((a) => a.type === "klient-info" && a.done)
+  .map((a) => `[appka] ${a.vratene ? "Vrátené späť" : "Zapísané"}: ${a.label}`), ...(m.actions || [])
   .filter((a) => a.type === "mail-odpoved" && a.data)
   .map((a) => "```psb-action\n" + JSON.stringify({ type: a.type, id: a.data?.id, text: a.data?.text, label: a.label }) + "\n```")].join("\n\n");
+
+type Volba = { nazov: string; text: string };
 
 // Pull ```psb-action {json}``` blocks out of the reply; return clean text + actions.
 function parseActions(raw: string): { text: string; actions: ParsedAction[] } {
@@ -195,6 +208,13 @@ function parseActions(raw: string): { text: string; actions: ParsedAction[] } {
           actions.push({ type: "prompt-claude", label: label || "Skopírovať zadanie pre Claude Code", data: o });
         } else if (o?.type === "mail-odpoved" && typeof o.id === "string" && o.id && String(o.text || "").trim().length > 2) {
           actions.push({ type: "mail-odpoved", label, data: { id: o.id, text: String(o.text) } });
+        } else if (o?.type === "mail-moznosti" && typeof o.id === "string" && o.id && Array.isArray(o.volby)) {
+          const volby = (o.volby as Partial<Volba>[]).filter((v) => String(v?.text || "").trim().length > 2 && v?.nazov)
+            .slice(0, 3).map((v) => ({ nazov: String(v.nazov).slice(0, 60), text: String(v.text) }));
+          if (volby.length) actions.push({ type: "mail-moznosti", label, data: { id: o.id, od: String(o.od || ""), volby } });
+        } else if (o?.type === "klient-info") {
+          const k = klientInfo(o, dnesPraha());
+          if (k) actions.push({ type: "klient-info", label, name: k.name, data: k });
         } else if (o?.type === "mkt-znacka" && typeof o.text === "string" && /^\d{4}-\d{2}-\d{2}$/.test(String(o.datum))) {
           actions.push({ type: "mkt-znacka", label, data: o });
         }
@@ -206,6 +226,13 @@ function parseActions(raw: string): { text: string; actions: ParsedAction[] } {
     .trim();
   return { text, actions };
 }
+
+/** Ranná správa prichádza zo servera ako čistý text — bloky sa z nej vyberú až tu. */
+const rozbal = (msgs: Msg[]): Msg[] => msgs.map((m) => {
+  if (m.role !== "assistant" || m.actions || !m.text?.includes("```psb-action")) return m;
+  const { text, actions } = parseActions(m.text);
+  return { ...m, text, actions: actions.length ? actions : undefined };
+});
 
 /**
  * Podfarbí hľadaný výraz vnútri obyčajného textu.
@@ -366,6 +393,10 @@ export function useAssistantChat(
   // Čo práve robí — "Pozerám do dát…", dôvod dopytu, "Otváram knihu…".
   // Bez toho vyzerá nástrojové kolo ako zamrznutá appka.
   const [stav, setStav] = useState("");
+  /** Zápis bez kliku, hlasovka a ranná správa: zatiaľ len v bete (12. 12. 2026). */
+  const asistent = (JARVIS_RANO_NAOSTRO || jeBeta()) && !pevny;
+  /** Ranná správa: „" = nič, „nacitavam", inak veta, prečo neprišla. */
+  const [ranoStav, setRanoStav] = useState("");
   useEffect(() => {
     if (pevny) return;
     try { if (localStorage.getItem("psb-ai-deep") === "1") setDeep(true); } catch { /* ignore */ }
@@ -498,7 +529,7 @@ export function useAssistantChat(
     let zaznam: SavedChat | null = null;
     setChats((prev) => {
       const existing = prev.find((c) => c.id === chatId);
-      zaznam = { id: chatId, title: pevny && chatId === pevny.id ? pevny.nazov : chatTitle(msgs), messages: msgs, updatedAt: Date.now(), archived: existing?.archived, kategoria, vetva: existing?.vetva ?? vetvaRef.current };
+      zaznam = { id: chatId, title: pevny && chatId === pevny.id ? pevny.nazov : kategoria === RANO && existing ? existing.title : chatTitle(msgs), messages: msgs, updatedAt: Date.now(), archived: existing?.archived, kategoria, vetva: existing?.vetva ?? vetvaRef.current };
       vetvaRef.current = false;
       const next = [zaznam, ...prev.filter((c) => c.id !== chatId)];
       if (!pevny) { try { localStorage.setItem(CHATS_KEY, JSON.stringify(next.slice(0, 50))); } catch { /* ignore */ } }
@@ -596,7 +627,29 @@ export function useAssistantChat(
     if (id === chatId) setKategoria(nova);
   };
 
-  const openChat = (id: string, vyraz?: string) => { const c = chats.find((x) => x.id === id); if (c) { setChatId(id); setMsgs(opravStratene(c.messages || [])); setKategoria(c.kategoria || ""); setZvyraznit(vyraz || ""); } };
+  const openChat = (id: string, vyraz?: string) => { const c = chats.find((x) => x.id === id); if (c) { setChatId(id); setMsgs(opravStratene(rozbal(c.messages || []))); setKategoria(c.kategoria || ""); setZvyraznit(vyraz || ""); } };
+  /**
+   * Otvorí Jarvisovu rannú správu. Je to obyčajný rozhovor, ktorý začal on —
+   * píše a hovorí sa doňho rovnako ako do každého iného.
+   */
+  const otvorRano = async () => {
+    if (ranoStav === "nacitavam") return;
+    abortRef.current?.abort();
+    setRanoStav("nacitavam");
+    const r = await nacitajRano();
+    if (!r.ok || !r.id || !r.messages) {
+      setRanoStav(r.error === "no_key"
+        ? "V bete chýba kľúč k AI, preto Jarvis nevie rannú správu napísať."
+        : "Ranná správa teraz neprišla. Skús to o chvíľu znova.");
+      console.error("ranná správa:", r.error);
+      return;
+    }
+    const nacitane = rozbal(r.messages as Msg[]);
+    uzVDatabaze.current = nacitane;
+    setRanoStav("");
+    setChatId(r.id); setAttach([]); setKategoria(RANO); setMsgs(nacitane);
+    setChats((prev) => [{ id: r.id as string, title: r.title || "Ráno", messages: nacitane, updatedAt: Date.now(), kategoria: RANO }, ...prev.filter((c) => c.id !== r.id)]);
+  };
   const deleteChat = (id: string) => { persistChats(chats.filter((c) => c.id !== id)); void deleteJarvisChat(id); if (id === chatId) newChat(); };
   const archiveChat = (id: string) => {
     const next = chats.map((c) => (c.id === id ? { ...c, archived: !c.archived } : c));
@@ -684,6 +737,7 @@ export function useAssistantChat(
       setStav,
       kategoria,
       ctrl.signal,
+      asistent,
     );
     abortRef.current = null;
     setBusy(false);
@@ -691,6 +745,13 @@ export function useAssistantChat(
     if (res.ok) {
       const { text, actions: acts } = parseActions(res.reply);
       setLast({ role: "assistant", text: text || "…", actions: acts.length ? acts : undefined });
+      // Čo človek sám povedal o klientovi, zapíše sa hneď. Keď to meno v jeho
+      // vete nepadlo (omyl, alebo to Jarvis vyčítal inde), ostane tlačidlo.
+      if (asistent) for (const [ai, a] of acts.entries()) {
+        if (a.type !== "klient-info") continue;
+        if (jeMenovany(a.name || "", q)) await zapisKlienta(history.length, ai, a);
+        else upravAkciu(history.length, ai, { chyba: "Ešte nezapísané: toto meno v tvojej správe nepadlo, tak to radšej potvrď." });
+      }
     } else if (res.error === "zastavene") {
       // Rozpísaný text NEPREPISUJEME — je to prerušenie, nie zahodenie.
       // Prázdnu odpoveď by ale bublina nechala visieť naprázdno.
@@ -717,7 +778,32 @@ export function useAssistantChat(
   const upravAkciu = (mi: number, ai: number, zmena: Partial<ParsedAction>) =>
     setMsgs((prev) => prev.map((m, i) => (i === mi && m.actions ? { ...m, actions: m.actions.map((a, j) => (j === ai ? { ...a, ...zmena } : a)) } : m)));
 
+  /** Pauza (keď je dátum) a veta do denníka. Pri chybe ostane tlačidlo, nič sa netvári ako zapísané. */
+  async function zapisKlienta(mi: number, ai: number, a: ParsedAction) {
+    const d = a.data as { do?: string; poznamka?: string };
+    const k = actions.stavKlienta(a.name || "");
+    if (!k) { upravAkciu(mi, ai, { chyba: `Klienta „${a.name}“ v Kokpite nepoznám.` }); return; }
+    if (d.do && !(await actions.setOverride(k.meno, "status", `Pauza|${d.do}`))) { upravAkciu(mi, ai, { chyba: "Pauza sa nezapísala." }); return; }
+    const dovod = await zapisDoDennika(k.meno, `${d.poznamka}${d.do ? ` (pauza do ${fmtDMY(d.do)})` : ""}`);
+    if (dovod) {
+      // Pauza bez dôvodu by o pol roka nikomu nič nepovedala — radšej nič než polovica.
+      if (d.do) await actions.setOverride(k.meno, "status", k.status);
+      upravAkciu(mi, ai, { chyba: `Zápis do denníka neprešiel: ${dovod}` });
+      return;
+    }
+    upravAkciu(mi, ai, { done: true, predtym: k.status, chyba: undefined, name: k.meno });
+  }
+  async function vratKlienta(mi: number, ai: number, a: ParsedAction) {
+    const d = a.data as { do?: string };
+    if (d.do && !(await actions.setOverride(a.name || "", "status", a.predtym || ""))) { upravAkciu(mi, ai, { chyba: "Vrátenie neprešlo." }); return; }
+    // Denník sa nemaže, oprava sa doň dopíše.
+    const dovod = await zapisDoDennika(a.name || "", "Predošlý zápis od Jarvisa neplatí, vrátené späť.");
+    upravAkciu(mi, ai, { vratene: true, chyba: dovod ? `V denníku oprava chýba: ${dovod}` : undefined });
+  }
+
   function runAction(mi: number, ai: number) {
+    const prva = msgs[mi]?.actions?.[ai];
+    if (prva?.type === "klient-info") { if (!prva.done) void zapisKlienta(mi, ai, prva); return; }
     setMsgs((prev) => {
       const next = prev.map((m) => ({ ...m, actions: m.actions ? m.actions.map((a) => ({ ...a })) : undefined }));
       const a = next[mi]?.actions?.[ai];
@@ -1059,7 +1145,7 @@ export function useAssistantChat(
     ].join(" · ");
   }
 
-  return { pripraveny, msgs, setMsgs, input, setInput, busy, stav, deep, setDeep, pending, setPending, attach, setAttach, ask, runAction, upravAkciu, oznamVysledok, confirmImport, handleIncoming, floatingOpen, setFloatingOpen, otvorPrazdny, kategoria, setKategoria, chats, chatId, newChat, upravSpravu, vetvi, presunChat, zastav, openChat, zvyraznit, setZvyraznit, jeKlient, zachovajOkno, spotrebujZachovaj, deleteChat, archiveChat, spracujDennik };
+  return { asistent, ranoStav, otvorRano, vratKlienta, pripraveny, msgs, setMsgs, input, setInput, busy, stav, deep, setDeep, pending, setPending, attach, setAttach, ask, runAction, upravAkciu, oznamVysledok, confirmImport, handleIncoming, floatingOpen, setFloatingOpen, otvorPrazdny, kategoria, setKategoria, chats, chatId, newChat, upravSpravu, vetvi, presunChat, zastav, openChat, zvyraznit, setZvyraznit, jeKlient, zachovajOkno, spotrebujZachovaj, deleteChat, archiveChat, spracujDennik };
 }
 
 // ── The conversation UI (messages + input) — used by both the floating panel and
@@ -1071,7 +1157,7 @@ const NAVRHY_OTAZOK = [
 ];
 
 export function ChatConversation({ chat, autoFocus, onClientClick, onNavigate, onKampan }: { chat: AssistantChat; autoFocus?: boolean; onClientClick?: (name: string) => void; onNavigate?: (tab: string, sub?: string) => void; onKampan?: (n: NavrhKampane) => void }) {
-  const { msgs, input, setInput, busy, stav, deep, setDeep, pending, setPending, attach, setAttach, ask, runAction, upravAkciu, oznamVysledok, confirmImport, handleIncoming, upravSpravu, vetvi, zastav, zvyraznit, setZvyraznit, jeKlient } = chat;
+  const { asistent, ranoStav, otvorRano, vratKlienta, msgs, input, setInput, busy, stav, deep, setDeep, pending, setPending, attach, setAttach, ask, runAction, upravAkciu, oznamVysledok, confirmImport, handleIncoming, upravSpravu, vetvi, zastav, zvyraznit, setZvyraznit, jeKlient } = chat;
   // Ktorá odoslaná otázka sa práve prepisuje. Zámerne len jedna — dve
   // rozpísané opravy naraz by sa navzájom prepísali pri odoslaní.
   const [upravujem, setUpravujem] = useState<number | null>(null);
@@ -1096,6 +1182,10 @@ export function ChatConversation({ chat, autoFocus, onClientClick, onNavigate, o
     return () => clearTimeout(t);
   }, [najdena, zvyraznit]);
   const [drag, setDrag] = useState(false);
+  const [hlas, setHlas] = useState<"nic" | "nahrava" | "prepisuje">("nic");
+  const [hlasChyba, setHlasChyba] = useState("");
+  /** Mená pre prepis hlasu: najprv tie, o ktorých je práve reč. */
+  const menaPreHlas = () => [...new Set(msgs.flatMap((m) => [...(m.text || "").matchAll(/«(?:[^|»]+\|)?([^»]+)»/g)].map((x) => x[1].trim())))].slice(-25);
   // Autoscroll drží odpoveď na očiach LEN vtedy, keď je človek dole. Keď si
   // odroluje hore a číta začiatok, streamovanie ho tam už nesmie ťahať späť —
   // dovtedy, kým sa sám nevráti dole (alebo neklikne na šípku).
@@ -1106,16 +1196,26 @@ export function ChatConversation({ chat, autoFocus, onClientClick, onNavigate, o
   // odrolo­val hore" a autoscroll by sa sám vypol.
   const [drzatDole, setDrzatDole] = useState(true);
   const drzatRef = useRef(true);
+  const lenOdJarvisa = msgs.length === 1 && msgs[0].role === "assistant" && !busy;
+  const lenOdJarvisaRef = useRef(lenOdJarvisa);
+  lenOdJarvisaRef.current = lenOdJarvisa;
   const setDrzat = (v: boolean) => { drzatRef.current = v; setDrzatDole(v); };
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
+  // Vlastná nová správa vždy vezme rozhovor na koniec — odpoveď na ňu by
+  // inak po čítaní rannej správy ostala pod okrajom.
+  const mojich = msgs.filter((m) => m.role === "user").length;
+  const mojichRef = useRef(mojich);
   useEffect(() => {
+    if (mojich > mojichRef.current) setDrzat(true);
+    mojichRef.current = mojich;
     const el = scrollRef.current;
     if (!el || !drzatRef.current) return;
-    el.scrollTop = el.scrollHeight;
-  }, [msgs, busy, pending]);
+    // Správa, ktorou začal Jarvis, sa číta od začiatku, nie od konca.
+    el.scrollTop = lenOdJarvisa ? 0 : el.scrollHeight;
+  }, [msgs, busy, pending]); // eslint-disable-line react-hooks/exhaustive-deps
   /**
    * NA KONIEC AJ PO ZOBRAZENÍ (Jerry, 12. 11. 2026: „zakaždým keď kliknem na
    * Dozor reklám, mám chat na začiatku“). Karty Workspace ostávajú načítané
@@ -1127,7 +1227,7 @@ export function ChatConversation({ chat, autoFocus, onClientClick, onNavigate, o
     const el = scrollRef.current;
     if (!el || typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(() => {
-      if (drzatRef.current && el.clientHeight > 0) el.scrollTop = el.scrollHeight;
+      if (drzatRef.current && el.clientHeight > 0 && !lenOdJarvisaRef.current) el.scrollTop = el.scrollHeight;
     });
     ro.observe(el);
     return () => ro.disconnect();
@@ -1166,6 +1266,15 @@ export function ChatConversation({ chat, autoFocus, onClientClick, onNavigate, o
     >
       <div ref={scrollRef} onScroll={priScrollovani} style={{ flex: 1, overflowY: "auto", padding: 14, display: "flex", flexDirection: "column", gap: 12 }}>
         {/* Prázdny rozhovor: tri návrhy, klik len vloží text — pošle ho až človek. */}
+        {asistent && !msgs.length && !busy && (
+          <div style={{ marginBottom: 6 }}>
+            <button type="button" onClick={() => void otvorRano()} disabled={ranoStav === "nacitavam"}
+              style={{ padding: "9px 14px", borderRadius: 10, fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "inherit", border: `1px solid ${C.accent}`, background: mix(C.accent, 14), color: C.accentLight }}>
+              {ranoStav === "nacitavam" ? "Jarvis číta kalendár a maily…" : "☀️ Dnešná správa od Jarvisa"}
+            </button>
+            {ranoStav && ranoStav !== "nacitavam" && <div role="alert" style={{ marginTop: 6, fontSize: 12.5, color: C.red, lineHeight: 1.45 }}>{ranoStav}</div>}
+          </div>
+        )}
         {!msgs.length && !busy && (
           <div style={{ display: "flex", flexDirection: "column", gap: 6, alignItems: "flex-start" }}>
             <div style={{ fontSize: 12, color: C.textDim }}>Napríklad:</div>
@@ -1288,7 +1397,31 @@ export function ChatConversation({ chat, autoFocus, onClientClick, onNavigate, o
                 </button>
               </div>
             )}
-            {m.actions?.map((a, ai) => a.type === "mail-odpoved" && !a.done && a.data ? (
+            {m.actions?.map((a, ai) => a.type === "klient-info" ? (
+              <div key={ai} style={{ marginTop: 6, padding: "8px 11px", borderRadius: 9, border: `1px solid ${a.done && !a.vratene ? mix(C.green, 40) : C.border}`, background: a.done && !a.vratene ? mix(C.green, 8) : "transparent", fontSize: 12.5, lineHeight: 1.45, color: C.text }}>
+                <div style={{ display: "flex", gap: 10, alignItems: "baseline" }}>
+                  <span style={{ flex: 1, fontWeight: 600, ...(a.vratene ? { textDecoration: "line-through", color: C.textDim } : {}) }}>{a.done && !a.vratene ? "✓ " : ""}{a.label}</span>
+                  {a.vratene ? <span style={{ color: C.textDim }}>vrátené</span>
+                    : <button type="button" onClick={() => (a.done ? void vratKlienta(mi, ai, a) : runAction(mi, ai))}
+                        style={{ background: "none", border: "none", padding: "4px 2px", margin: "-4px 0", color: C.accentLight, cursor: "pointer", font: "inherit", textDecoration: "underline" }}>{a.done ? "vrátiť" : "zapísať"}</button>}
+                </div>
+                {!a.vratene && <div style={{ color: C.textMuted }}>{String(a.data?.poznamka || "")}</div>}
+                {a.chyba && <div role="alert" style={{ color: C.red }}>{a.chyba}</div>}
+              </div>
+            ) : a.type === "mail-moznosti" ? (
+              <div key={ai} style={{ marginTop: 8 }}>
+                <div style={{ fontSize: 12, color: C.textMuted, marginBottom: 5 }}>Čo odpísať: {String(a.data?.od || "")}</div>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                  {((a.data?.volby as Volba[]) || []).map((v) => (
+                    <button key={v.nazov} type="button" title={v.text}
+                      onClick={() => upravAkciu(mi, ai, { type: "mail-odpoved", data: { id: a.data?.id, text: v.text } })}
+                      style={{ padding: "8px 12px", borderRadius: 9, fontSize: 12.5, fontWeight: 600, cursor: "pointer", fontFamily: "inherit", border: `1px solid ${C.accent}`, background: mix(C.accent, 14), color: C.accentLight }}>{v.nazov}</button>
+                  ))}
+                  <button type="button" onClick={() => { setInput(`Odpíš (${String(a.data?.od || "mail")}): `); inputRef.current?.focus(); }}
+                    style={{ padding: "8px 12px", borderRadius: 9, fontSize: 12.5, cursor: "pointer", fontFamily: "inherit", border: `1px solid ${C.border}`, background: "transparent", color: C.textMuted }}>Inak, poviem ti</button>
+                </div>
+              </div>
+            ) : a.type === "mail-odpoved" && !a.done && a.data ? (
               <MailNavrh key={ai} id={String(a.data.id)} text={String(a.data.text)}
                 onText={(t) => upravAkciu(mi, ai, { data: { ...a.data, text: t } })}
                 onOdoslane={(komu, predmet) => {
@@ -1387,6 +1520,7 @@ export function ChatConversation({ chat, autoFocus, onClientClick, onNavigate, o
         </div>
       )}
       <div style={{ borderTop: attach.length ? "none" : `1px solid ${C.border}`, padding: 10, display: "flex", gap: 8, alignItems: "flex-end" }}>
+        {hlas === "nic" && <>
         <input ref={fileRef} type="file" accept=".csv,text/csv,image/*,.pdf,application/pdf,.txt,.md,.json,text/plain,text/markdown" multiple style={{ display: "none" }} onChange={(e) => { void handleIncoming(e.target.files); e.target.value = ""; }} />
         <button onClick={() => fileRef.current?.click()} title="Nahrať CSV alebo obrázok" style={{ width: 38, height: 38, borderRadius: 10, border: `1px solid ${C.border}`, cursor: "pointer", background: "transparent", color: C.textMuted, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }} aria-label="Nahrať CSV alebo obrázok">
           <svg width={17} height={17} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21.4 11.05 12.25 20.2a5 5 0 0 1-7.07-7.07l9.19-9.19a3 3 0 0 1 4.24 4.24l-8.49 8.49a1 1 0 0 1-1.41-1.41l7.78-7.78" /></svg>
@@ -1398,12 +1532,18 @@ export function ChatConversation({ chat, autoFocus, onClientClick, onNavigate, o
           aria-pressed={deep}
           aria-label="Hlboká debata"
         >🧠</button>
+        </>}
+        {asistent && (
+          <HlasTlacidlo mena={menaPreHlas} zakazane={busy} onStav={(s) => { setHlas(s); if (s === "nahrava") setHlasChyba(""); }}
+            onChyba={setHlasChyba} onText={(t) => void ask([input.trim(), t].filter(Boolean).join(" "))} />
+        )}
+        {hlas === "nic" && <>
         <textarea
           ref={inputRef}
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(input); } }}
-          placeholder="Napíš otázku… (Enter odošle)"
+          placeholder={asistent ? "Napíš…" : "Napíš otázku… (Enter odošle)"}
           rows={1}
           style={{ flex: 1, resize: "none", height: 40, maxHeight: 200, overflowY: "auto", background: C.bg, border: `1px solid ${C.border}`, borderRadius: 10, padding: "9px 11px", color: C.text, fontSize: 13, outline: "none", fontFamily: "inherit", lineHeight: 1.4 }}
         />
@@ -1426,7 +1566,9 @@ export function ChatConversation({ chat, autoFocus, onClientClick, onNavigate, o
             <Send />
           </button>
         )}
+        </>}
       </div>
+      {hlasChyba && <div role="alert" style={{ padding: "0 12px 10px", fontSize: 12.5, color: C.red }}>{hlasChyba}</div>}
     </div>
   );
 }

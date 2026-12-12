@@ -336,9 +336,11 @@ export async function sendChat(
   // Zastavenie odpovede. Rozpísaný text zostáva — je to prerušenie, nie
   // zahodenie: často je práve prvá veta to, na čo sa Jerry pýtal.
   signal?: AbortSignal,
+  /** Obrazovka vie zapísať, čo jej človek povedal o klientovi — pravidlá na to dostane Jarvis len vtedy. */
+  zapisuj?: boolean,
 ): Promise<ChatResult> {
   try {
-    const r = await post("/api/chat", { messages, context, deep: !!deep, kategoria: kategoria || "" }, signal);
+    const r = await post("/api/chat", { messages, context, deep: !!deep, kategoria: kategoria || "", zapisuj: !!zapisuj }, signal);
     // Errors (no_key, api_error…) come back as JSON; a successful answer streams as
     // Server-Sent Events (text/event-stream) — `data: {"t":"…"}` frames, then `[DONE]`.
     if ((r.headers.get("content-type") || "").includes("application/json")) {
@@ -428,6 +430,23 @@ export async function saveJarvisChat(chat: { id: string; title: string; messages
     // Návratová hodnota to aj tak hovorí: volajúci sa smie rozhodnúť.
     return false;
   }
+}
+
+/** Dnešná ranná správa od Jarvisa; keď ešte nie je, server ju napíše (trvá to aj minútu). */
+export async function nacitajRano(): Promise<{ ok: boolean; id?: string; title?: string; messages?: unknown[]; error?: string }> {
+  try {
+    const r = await post("/api/jarvis-rano", {});
+    const t = await r.text();
+    try { return JSON.parse(t) as { ok: boolean; error?: string }; } catch { return { ok: false, error: `HTTP ${r.status}` }; }
+  } catch { return { ok: false, error: "spojenie zlyhalo" }; }
+}
+
+/** Zápis do denníka klienta. Vráti null, keď prešiel, inak dôvod. */
+export async function zapisDoDennika(name: string, note: string): Promise<string | null> {
+  try {
+    const j = (await (await post("/api/client-notes", { name, note })).json()) as { ok?: boolean; error?: string };
+    return j.ok ? null : j.error || "bez dôvodu";
+  } catch { return "spojenie zlyhalo"; }
 }
 
 export async function deleteJarvisChat(id: string): Promise<boolean> {

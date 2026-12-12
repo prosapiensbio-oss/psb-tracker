@@ -13,6 +13,7 @@ import { brief } from "../../lib/psb/zamerania";
 import { dnesPraha } from "../../lib/psb/cas";
 import { bezpecnySql } from "../../lib/psb/bezpecnySql";
 import { citajMail } from "../../lib/psb/jarvisMail.server";
+import { ZAPISUJ_PRAVIDLA } from "../../lib/psb/jarvisRano";
 import { tela } from "./email";
 
 // Sonnet 5 runs every normal turn — fast enough that the answer starts well inside
@@ -821,8 +822,11 @@ export const Route = createFileRoute("/api/chat")({
         /** Zapol si model Jerry ručne, alebo ho vybrala appka? Do odpovede to patrí. */
         let samVybral = false;
         let kategoria = "";
+        /** Obrazovka vie zapísať sama, čo jej človek povedal o klientovi (blok klient-info). */
+        let zapisuj = false;
         try {
-          const body = (await request.json()) as { messages?: unknown; context?: unknown; deep?: unknown; kategoria?: unknown };
+          const body = (await request.json()) as { messages?: unknown; context?: unknown; deep?: unknown; kategoria?: unknown; zapisuj?: unknown };
+          zapisuj = body.zapisuj === true;
           kategoria = typeof body.kategoria === "string" ? body.kategoria : "";
           deep = body.deep === true;
           // Voľba modelu bez prepínača.
@@ -939,6 +943,7 @@ export const Route = createFileRoute("/api/chat")({
           // medzi štyridsiatimi, odpovede na stratégiu mali 140–180 slov
           // namiesto 120. Toto je ten istý príkaz, ale doručený vtedy, keď
           // sa má vykonať, a ako posledná vec pred otázkou.
+          ...(zapisuj ? [{ type: "text", text: ZAPISUJ_PRAVIDLA }] : []),
           ...(viacOtazok
             ? [{
                 type: "text",
@@ -981,6 +986,8 @@ export const Route = createFileRoute("/api/chat")({
 
             // História konverzácie, ktorú počas nástrojových kôl dopĺňame.
             const konverzacia: unknown[] = [];
+            // Rannú správu začal Jarvis; Anthropic chce, aby prvý hovoril človek.
+            if (messages[0].role === "assistant") konverzacia.push({ role: "user", content: "[appka] Je ráno, napíš mi, čo ma dnes čaká." });
             for (const m of messages) {
               konverzacia.push({ role: m.role, content: await toContent(m, DBpreDokumenty) });
             }

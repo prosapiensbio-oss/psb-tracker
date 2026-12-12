@@ -123,6 +123,8 @@ export type Actions = {
   /** Vráti `false`, keď zápis na serveri neprešiel — obrazovka to nesmie zamlčať. */
   setOverride: (name: string, key: keyof ClientOverride, value: unknown) => Promise<boolean>;
   ackAnomaly: (key: string, note: string, ack?: boolean) => void;
+  /** Presné meno a ručný stav klienta, ako je teraz zapísaný. `null` = takého nepoznáme. */
+  stavKlienta: (name: string) => { meno: string; status: string } | null;
   /** Otvorí vo Workspace faktúru na ďalší balíček predvyplnenú pre klienta. */
   fakturaNaDalsi: (meno: string) => void;
   ingest: (files: { filename: string; text: string }[]) => Promise<IngestResult[]>;
@@ -438,6 +440,8 @@ export function PSBApp() {
   const mobil = useMobilRozlozenie();
   /** „+" v mobilnej lište otvára okno zápisu — každé ťuknutie zvýši číslo. */
   const [zapisSignal, setZapisSignal] = useState(0);
+  /** Otvor Jarvisovu rannú správu (klik na notifikáciu alebo pruh bety). */
+  const [ranoSignal, setRanoSignal] = useState(0);
   /** Koho otvoriť v pracovnom stole vo Workspace. */
   const [workspaceKlient, setWorkspaceKlient] = useState<string | null>(null);
   /** Krok Workspace, na ktorý sa má skočiť (odkaz z upozornenia alebo inej záložky). */
@@ -626,6 +630,7 @@ export function PSBApp() {
       if (pod === "financie" && pod2) { setActive("vzas"); setVzasSub(pod2 === "klienti" ? "predikcia" : pod2); }
       if (pod === "klienti" && pod2) setKlientiSub(pod2);
     }
+    if (zal === "jarvis" && pod === "rano") setRanoSignal((x) => x + 1);
     if (zal === "vzas" && pod) setVzasSub(pod);
     if (zal === "vysledky" && pod) setVysledkySub(pod);
     // Staré adresy sa nemažú, len presmerujú (pravidlo z 10. 8.).
@@ -743,6 +748,7 @@ export function PSBApp() {
   // click-throughs still pass the old section ids (treningy/klienti/…), so map
   // those onto the Tracker tab + its section rather than making callers change.
   const navigate = useCallback((tab: string, sub?: string, focus?: NavFocus) => {
+    if (tab === "jarvis" && sub === "rano") setRanoSignal((x) => x + 1);
     /**
      * PROFIL KLIENTA JE JEDEN — a je vo Workspace.
      *
@@ -3175,6 +3181,11 @@ function skupinaFaktur(
         }
         return ok;
       },
+      stavKlienta: (name) => {
+        const all = clientsRef.current;
+        const meno = all[name] ? name : Object.keys(all).find((n) => normName(n) === normName(name));
+        return meno ? { meno, status: String(dataRef.current.clientOverrides[meno]?.status || "") } : null;
+      },
       fakturaNaDalsi: (meno) => { setFakturaPredvolba({ klient: meno, popis: "", cena: 0, naDalsi: true }); setActive("workspace"); },
       ackAnomaly: (key, note, ack = true) => {
         const predtym = dataRef.current.anomalyAck[key];
@@ -3321,6 +3332,9 @@ function skupinaFaktur(
   // Reklamný agent (10. 10. 2026) — druhá, pevná konverzácia vedľa dozoru
   // v Marketing → Dozor reklám. Nemieša sa s hlavným Jarvisom.
   const chatReklama = useAssistantChat(aiContext, actions, undefined, REKLAMA_AGENT);
+  useEffect(() => {
+    if (authed && ranoSignal) void chat.otvorRano();
+  }, [authed, ranoSignal]); // eslint-disable-line react-hooks/exhaustive-deps
   // Clicking a client name in a bot reply → open that client in Klienti + pop the
   // floating chat open (so the conversation follows you onto the new tab).
   const onClientClick = (name: string) => {
