@@ -17,6 +17,8 @@ Stav k **27. 10. 2026** (overené v D1: ponuku termínov si klienti vybrali už 
 **Veci s dátumom** (sem patrí všetko, čo sa nedá urobiť skôr, aby to
 nezapadlo medzi úlohami bez termínu):
 
+- **Jarvis sa ozve aj cez deň** (dohodnuté 12. 12. 2026, tretí krok) — len keď
+  niečo nepočká do rána. Ranná správa, hlasovka, zápis a maily sú naostro.
 - **Jedno kliknutie od Jerryho (hneď)** — WP Fastest Cache → „Vymazat všechny
   cache paměti". Nové listovanie na webe (šípka, vykúkajúca ďalšia obrazovka)
   je nahraté a v zdrojovom CSS je, ale návštevníkom ide stará zlúčená kópia
