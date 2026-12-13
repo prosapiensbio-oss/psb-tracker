@@ -588,7 +588,7 @@ function Detail({ e, ludia, data, clients, mena, ktoSom, onProfil, onTerminy, on
           {pomoc === "gramatika" ? "Opravujem…" : "Aa Opraviť gramatiku"}
         </button>
         {predtym !== null && !pomoc && <button onClick={() => { setOdpoved(predtym); setPredtym(null); }} style={{ ...tl, border: "none" }}>↺ vrátiť môj text</button>}
-        {!pomoc && <small style={{ color: C.textDim }}>{maObsah(odpoved) ? "návrh vychádza z toho, čo si napísal" : "napíš pár slov, čo chceš povedať, alebo nechaj na Jarvisovi"}</small>}
+        {!pomoc && predtym === null && <small style={{ color: C.textDim }}>{maObsah(odpoved) ? "návrh vychádza z toho, čo si napísal" : "napíš pár slov, čo chceš povedať, alebo nechaj na Jarvisovi"}</small>}
       </div>
       <textarea value={odpoved} onChange={(x) => setOdpoved(x.target.value)} rows={5} disabled={!!pomoc}
         style={{ width: "100%", boxSizing: "border-box", padding: 10, borderRadius: 9, border: `1px solid ${C.border}`, background: C.surface, color: C.text, fontFamily: "inherit", fontSize: 13.5, lineHeight: 1.45, resize: "vertical" }} />
