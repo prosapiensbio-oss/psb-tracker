@@ -3,6 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { ClientAgg } from "../../lib/psb/compute";
 import { NAZVY_KATEGORII, PORADIE_KATEGORII, maObsah, rozdelCitat, spojZalomene } from "../../lib/psb/emailTriedenie";
 import type { Kategoria } from "../../lib/psb/emailTriedenie";
+import { navrhDoOdpovede, poznamkyZOdpovede } from "../../lib/psb/emailNavrh";
 import { najblizsieOkno } from "../../lib/psb/mailOkno";
 import { pocuvaj } from "../../lib/psb/obnovaSignal";
 import { C } from "../../lib/psb/theme";
@@ -464,6 +465,30 @@ function Detail({ e, ludia, data, clients, mena, ktoSom, onProfil, onTerminy, on
     try { localStorage.setItem(KLUC_PODPISU, novy); } catch { /* nevadí */ }
   };
   const [komu, setKomu] = useState(e.odpovedatMail);
+  /** Návrh od Jarvisa a oprava gramatiky (13. 12. 2026); `predtym` = text na vrátenie. */
+  const [pomoc, setPomoc] = useState<"" | "navrh" | "gramatika">("");
+  const [predtym, setPredtym] = useState<string | null>(null);
+  const navrhni = async () => {
+    if (pomoc) return;
+    setPomoc("navrh");
+    const r = await api<{ telo: string }>("/api/email", { akcia: "navrh", id: e.id, poznamky: poznamkyZOdpovede(odpoved), podpis });
+    setPomoc("");
+    if (!r.ok) { setChyba(r.error || "Návrh sa nepodaril."); return; }
+    setPredtym(odpoved);
+    setOdpoved(navrhDoOdpovede(r.telo, podpis));
+  };
+  const opravGramatiku = async () => {
+    if (pomoc || !maObsah(odpoved)) return;
+    setPomoc("gramatika");
+    const r = await fetch("/api/oprava-textu", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: odpoved, rezim: "mail" }) })
+      .then((x) => x.json() as Promise<{ ok: boolean; text?: string; zmenene?: boolean; error?: string }>)
+      .catch((x) => ({ ok: false, error: String(x) } as { ok: boolean; text?: string; zmenene?: boolean; error?: string }));
+    setPomoc("");
+    if (!r.ok || !r.text) { setChyba(r.error || "Oprava sa nepodarila."); return; }
+    if (!r.zmenene) { setHlaska("Gramatika sedí, nič som nemenil."); return; }
+    setPredtym(odpoved);
+    setOdpoved(r.text);
+  };
   const [posielam, setPosielam] = useState(false);
   /** Odpoveď je zbalená — Terezka dopytom volá; mail sa píše len občas. */
   const [pisem, setPisem] = useState(false);
@@ -554,7 +579,18 @@ function Detail({ e, ludia, data, clients, mena, ktoSom, onProfil, onTerminy, on
           </button>
         ))}
       </div>
-      <textarea value={odpoved} onChange={(x) => setOdpoved(x.target.value)} rows={5}
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", marginBottom: 6 }}>
+        <button onClick={() => void navrhni()} disabled={!!pomoc} style={{ ...tl, color: C.text, fontWeight: 600 }}
+          title={maObsah(odpoved) ? "Jarvis napíše mail z toho, čo si už napísal" : "Jarvis napíše odpoveď na tento mail"}>
+          {pomoc === "navrh" ? "Jarvis píše…" : "✨ Navrhnúť odpoveď"}
+        </button>
+        <button onClick={() => void opravGramatiku()} disabled={!!pomoc || !maObsah(odpoved)} style={{ ...tl, opacity: maObsah(odpoved) ? 1 : 0.45 }}>
+          {pomoc === "gramatika" ? "Opravujem…" : "Aa Opraviť gramatiku"}
+        </button>
+        {predtym !== null && !pomoc && <button onClick={() => { setOdpoved(predtym); setPredtym(null); }} style={{ ...tl, border: "none" }}>↺ vrátiť môj text</button>}
+        {!pomoc && <small style={{ color: C.textDim }}>{maObsah(odpoved) ? "návrh vychádza z toho, čo si napísal" : "napíš pár slov, čo chceš povedať, alebo nechaj na Jarvisovi"}</small>}
+      </div>
+      <textarea value={odpoved} onChange={(x) => setOdpoved(x.target.value)} rows={5} disabled={!!pomoc}
         style={{ width: "100%", boxSizing: "border-box", padding: 10, borderRadius: 9, border: `1px solid ${C.border}`, background: C.surface, color: C.text, fontFamily: "inherit", fontSize: 13.5, lineHeight: 1.45, resize: "vertical" }} />
       <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 6, alignItems: "center" }}>
         <button onClick={() => void posli(true)} disabled={posielam || !maObsah(odpoved)} style={{ ...tlHlavne, opacity: maObsah(odpoved) ? 1 : 0.45 }}>{posielam ? "Posielam…" : "Odoslať a vybaviť"}</button>

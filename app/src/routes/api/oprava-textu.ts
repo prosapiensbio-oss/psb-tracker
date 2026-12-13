@@ -18,8 +18,8 @@ import { bindings } from "../../lib/bindings.server";
  */
 const MODEL = "claude-sonnet-5";
 
-const ZADANIE = [
-  "Si korektor. Dostaneš krátky text, ktorý tréner napísal klientovi k fotkám držania tela (pred/po).",
+const zadanie = (o: string) => [
+  `Si korektor. Dostaneš krátky text, ktorý tréner napísal ${o}.`,
   "Oprav v ňom LEN: pravopis, diakritiku, preklepy, veľké písmená, interpunkciu (čiarky, bodky) a gramatiku (zhoda, tvary slov).",
   "",
   "PRAVIDLÁ:",
@@ -32,6 +32,9 @@ const ZADANIE = [
   "",
   "Odpovedz IBA opraveným textom. Žiadny úvod, žiadne úvodzovky, žiadny zoznam zmien.",
 ].join("\n");
+// Mail (13. 12. 2026): ten istý korektor, len vie, že ide o odpoveď na mail.
+const ZADANIE = zadanie("klientovi k fotkám držania tela (pred/po)");
+const ZADANIE_MAIL = zadanie("ako odpoveď na mail (oslovenie, telo, pozdrav a podpis — mená v podpise nemeň)");
 
 const PREKLAD = [
   "Si prekladateľ a korektor. Dostaneš krátky text, ktorý tréner napísal klientovi k fotkám držania tela (pred/po).",
@@ -64,7 +67,7 @@ export const Route = createFileRoute("/api/oprava-textu")({
           const r = await fetch("https://api.anthropic.com/v1/messages", {
             method: "POST",
             headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
-            body: JSON.stringify({ model: MODEL, max_tokens: 2000, system: b.rezim === "cestina" ? PREKLAD : ZADANIE, messages: [{ role: "user", content: text }] }),
+            body: JSON.stringify({ model: MODEL, max_tokens: 2000, system: b.rezim === "cestina" ? PREKLAD : b.rezim === "mail" ? ZADANIE_MAIL : ZADANIE, messages: [{ role: "user", content: text }] }),
             signal: AbortSignal.timeout(30000),
           });
           if (!r.ok) {

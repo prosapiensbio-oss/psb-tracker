@@ -13,6 +13,7 @@ import { adresyMailu } from "../../lib/psb/mime";
 import { posliMail } from "../../lib/psb/smtp.server";
 import { PODPISUJUCI, PREDVOLENY_PODPIS, odpovedHtml } from "../../lib/psb/emailSablona";
 import { nastavenia } from "./mail-dopyty";
+import { NAVRH_SYSTEM, navrhZadanie } from "../../lib/psb/emailNavrh";
 
 /**
  * KARTA EMAIL — schránka info@prosapiens.cz vo Workspace (12. 11. 2026).
@@ -24,6 +25,7 @@ import { nastavenia } from "./mail-dopyty";
  *   POST { akcia: "stav", id, stav }            → precitane | vybavene | vratit | neprecitane
  *   POST { akcia: "prerad", id, kategoria?, klient? }
  *   POST { akcia: "odpovedz", id, komu, predmet, text, citat? | citujPovodny?, vybav? }
+ *   POST { akcia: "navrh", id, poznamky, podpis } → telo odpovede od Jarvisa (neodošle nič)
  *   POST { akcia: "dopyt", id }                 → zapíše odosielateľa do dopytov
  *   POST { akcia: "odstran", id }               → presun do Koša v schránke (navždy sa nemaže nič)
  *   POST { akcia: "nacitaj" }                   → hlavičky za 30 dní (prvé otvorenie); staršie než týždeň ako vybavené
@@ -196,6 +198,32 @@ export const Route = createFileRoute("/api/email")({
             await oznacOdstraneny(DB, e.id, kto);
             await audit(DB, { action: "email-odstraneny", predmet: `${e.odMeno} · ${e.predmet}`.slice(0, 200), neu: v.nebola ? "v schránke už nebol" : `do ${v.kos}`, actor: kto });
             return Response.json({ ok: true, kos: v.kos, nebola: !!v.nebola }, { headers: ns });
+          }
+          if (b.akcia === "navrh") {
+            const key = (bindings() as { ANTHROPIC_API_KEY?: string }).ANTHROPIC_API_KEY;
+            if (!key) return Response.json({ ok: false, error: "Jarvis nie je pripojený (chýba kľúč)." }, { status: 503 });
+            const e = await emailPodlaId(DB, id);
+            if (!e) return Response.json({ ok: false, error: "Mail sa v Kokpite nenašiel." }, { status: 404 });
+            const bubliny = await konverzacia(DB, { mail: e.odMail, klient: e.klient });
+            const prisle = bubliny.filter((x) => x.druh === "prisiel").slice(-4) as { druh: "prisiel"; uid: number; validity: string; kedy: string; predmet: string }[];
+            const texty = await tela(DB, prisle.some((x) => x.uid === e.uid) ? prisle : [...prisle, e], 6000);
+            const historia = bubliny.filter((x) => (x.druh === "odoslany" || x.druh === "prisiel") && !(x.druh === "prisiel" && x.uid === e.uid)).slice(-5)
+              .map((x) => x.druh === "odoslany" ? `[naša odpoveď ${x.kedy.slice(0, 10)}]\n${x.text.slice(0, 1500)}` : `[prišlo ${x.kedy.slice(0, 10)}]\n${(texty.get(x.uid)?.text || "(text sa nenačítal)").slice(0, 1500)}`)
+              .join("\n\n");
+            const text = texty.get(e.uid)?.text;
+            if (!text) return Response.json({ ok: false, error: "Text mailu sa nepodarilo načítať zo schránky." }, { status: 502 });
+            const r = await fetch("https://api.anthropic.com/v1/messages", {
+              method: "POST",
+              headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
+              body: JSON.stringify({ model: "claude-sonnet-5", max_tokens: 2000, system: NAVRH_SYSTEM,
+                messages: [{ role: "user", content: navrhZadanie({ od: `${e.odMeno} <${e.odMail}>`, predmet: e.predmet, text, historia, poznamky: String(b.poznamky || "").slice(0, 3000), podpisuje: String(b.podpis || PREDVOLENY_PODPIS) }) }] }),
+              signal: AbortSignal.timeout(45000),
+            });
+            if (!r.ok) return Response.json({ ok: false, error: `Jarvis odmietol (${r.status}): ${(await r.text()).slice(0, 160)}` }, { status: 502 });
+            const j = (await r.json()) as { content?: { type?: string; text?: string }[] };
+            const telo = (j.content || []).filter((c) => c.type === "text").map((c) => c.text || "").join("").trim();
+            if (!telo) return Response.json({ ok: false, error: "Jarvis vrátil prázdny návrh." }, { status: 502 });
+            return Response.json({ ok: true, telo });
           }
           if (b.akcia === "dopyt") {
             const e = await emailPodlaId(DB, id);
