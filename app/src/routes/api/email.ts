@@ -207,7 +207,7 @@ export const Route = createFileRoute("/api/email")({
             const bubliny = await konverzacia(DB, { mail: e.odMail, klient: e.klient });
             const prisle = bubliny.filter((x) => x.druh === "prisiel").slice(-4) as { druh: "prisiel"; uid: number; validity: string; kedy: string; predmet: string }[];
             const texty = await tela(DB, prisle.some((x) => x.uid === e.uid) ? prisle : [...prisle, e], 6000);
-            const historia = bubliny.filter((x) => (x.druh === "odoslany" || x.druh === "prisiel") && !("uid" in x && x.uid === e.uid)).slice(-5)
+            const historia = bubliny.filter((x): x is Extract<typeof x, { druh: "odoslany" | "prisiel" }> => (x.druh === "odoslany" || x.druh === "prisiel") && !("uid" in x && x.uid === e.uid)).slice(-5)
               .map((x) => x.druh === "odoslany" ? `[naša odpoveď ${x.kedy.slice(0, 10)}]\n${x.text.slice(0, 1500)}` : `[prišlo ${x.kedy.slice(0, 10)}]\n${(texty.get(x.uid)?.text || "(text sa nenačítal)").slice(0, 1500)}`)
               .join("\n\n");
             const text = texty.get(e.uid)?.text;
