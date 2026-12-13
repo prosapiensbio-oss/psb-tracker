@@ -1893,7 +1893,7 @@ export function KlientStol({ clients, mena, data, kalUdalosti, btcSats, btc, onO
                   </div>
                 );
               })}
-              <UplatnitPoukazom klient={meno} poukazy={data.poukazy || []} onZmena={() => { void nacitajBalicky(); oznam("peniaze"); }} />
+              <UplatnitPoukazom klient={meno} poukazy={(data.poukazy || []).filter((p) => normName(p.kupujuci) !== normName(meno))} onZmena={() => { void nacitajBalicky(); oznam("peniaze"); }} />
             </div>
           )}
 
