@@ -536,6 +536,19 @@ export function VydaneFaktury({ mena, treneri, predvolba, onPredvolbaSpracovana,
     setU((x) => (x.ico.replace(/\s/g, "") !== ico ? x : { ...x, firma: a.firma, ico: a.ico, dic: a.dic, ulica: a.ulica, psc: a.psc, mesto: a.mesto, stat: a.stat }));
     setAresStav({ ok: true, text: `Z registra ARES: ${a.firma}, ${[a.ulica, a.psc, a.mesto].filter(Boolean).join(", ")}` });
   };
+  /** Tlačidlo bez klienta nesmie byť ticho (Jerry, 13. 12. 2026: „tlačidlá, ktoré nereagujú"). */
+  const bezKlienta = () => {
+    if (f.klient.trim()) return false;
+    setChyba("Najprv napíš meno klienta — hore v políčku Klient.");
+    document.querySelector<HTMLInputElement>('input[placeholder^="meno klienta"]')?.focus();
+    return true;
+  };
+  const precoNie = [
+    !f.klient.trim() ? "meno klienta" : "",
+    naDalsi && !naDalsi.nazov ? "vyber balíček v stĺpci Väzba" : "",
+    f.popis.trim().length < 3 ? "popis prvého riadku" : "",
+    !(Number(f.cena) > 0) ? "cena prvého riadku" : "",
+  ].filter(Boolean).join(", ");
   const otvorInuFirmu = () => {
     setU((x) => ({ ...x, firma: "", ico: "", dic: "", ulica: "", psc: "", mesto: "" }));
     setUpravujemUdaje(true);
@@ -668,7 +681,7 @@ export function VydaneFaktury({ mena, treneri, predvolba, onPredvolbaSpracovana,
               <span style={popisStyl}>Klient</span>
               {/* Vlastná roleta, nie <datalist> — ten si prehliadač kreslí sám
                   a pri druhom klientovi sa neotvoril vôbec (11. 10. 2026). */}
-              <VyberMena hodnota={f.klient} mena={mena} onZmen={(v) => setF((s) => ({ ...s, klient: v }))} placeholder="meno klienta — aj nový" style={poleStyl} varovanie={false} />
+              <VyberMena hodnota={f.klient} mena={mena} onZmen={(v) => { setF((s) => ({ ...s, klient: v })); if (chyba.startsWith("Najprv napíš meno")) setChyba(""); }} placeholder="meno klienta — aj nový" style={poleStyl} varovanie={false} />
             </div>
             <Pole label="Vystavené" hodnota={f.vystavene} nastav={(v) => setF((s) => ({ ...s, vystavene: v }))} typ="date" />
             <div style={{ flex: "1 1 130px", minWidth: 0 }}>
@@ -711,8 +724,8 @@ export function VydaneFaktury({ mena, treneri, predvolba, onPredvolbaSpracovana,
                   style={{ padding: "5px 10px", borderRadius: 999, fontSize: 11.5, cursor: "pointer", fontFamily: "inherit", border: `1px dashed ${C.border}`, background: "transparent", color: C.textMuted }}>
                   iná firma…
                 </button>
-                {udajeKlienta && !upravujemUdaje && (
-                  <button type="button" onClick={() => setUpravujemUdaje(true)} style={{ ...chipStyl, borderStyle: "dashed" }}>upraviť údaje</button>
+                {!upravujemUdaje && (
+                  <button type="button" onClick={() => setUpravujemUdaje(true)} style={{ ...chipStyl, borderStyle: "dashed" }}>{udajeKlienta ? "upraviť údaje" : "doplniť údaje"}</button>
                 )}
               </div>
             </div>
@@ -795,14 +808,19 @@ export function VydaneFaktury({ mena, treneri, predvolba, onPredvolbaSpracovana,
             </tbody>
           </table>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", margin: "8px 0 2px" }}>
-            <button type="button" disabled={!f.klient.trim()} onClick={() => setDalsie((s) => [...s, { klient: f.klient.trim(), popis: "", ks: "1", cena: "", naDoklade: false }])} style={chipStyl}>+ riadok</button>
+            <button type="button" onClick={() => { if (!bezKlienta()) setDalsie((s) => [...s, { klient: f.klient.trim(), popis: "", ks: "1", cena: "", naDoklade: false }]); }} style={chipStyl}>+ riadok</button>
             {!uzMaUvodnu && (
-              <button type="button" disabled={!f.klient.trim()}
-                onClick={() => setDalsie((s) => [...s, { klient: f.klient.trim(), popis: "Úvodní trénink", ks: "1", cena: String(CENA_UVODNEHO), naDoklade: false }])}
+              <button type="button"
+                onClick={() => {
+                  if (bezKlienta()) return;
+                  // Prázdny prvý riadok sa vyplní — inak by „Vystaviť" ostalo sivé (13. 12. 2026).
+                  if (!f.popis.trim() && !(Number(f.cena) > 0) && !naDalsi) setF((s) => ({ ...s, popis: "Úvodní trénink", ks: "1", cena: String(CENA_UVODNEHO) }));
+                  else setDalsie((s) => [...s, { klient: f.klient.trim(), popis: "Úvodní trénink", ks: "1", cena: String(CENA_UVODNEHO), naDoklade: false }]);
+                }}
                 style={chipStyl}>+ úvodná {CENA_UVODNEHO.toLocaleString("cs-CZ")}</button>
             )}
             {!f.balicekId && !naDalsi && (
-              <button type="button" disabled={!f.klient.trim() || pracujem === "na-dalsi"} onClick={() => void zapniNaDalsi(f.klient.trim())}
+              <button type="button" disabled={pracujem === "na-dalsi"} onClick={() => { if (!bezKlienta()) void zapniNaDalsi(f.klient.trim()); }}
                 title="Platí vopred — balíček vznikne prvým tréningom a faktúra sa k nemu pripojí sama" style={chipStyl}>
                 {pracujem === "na-dalsi" ? "pripravujem…" : "+ balíček ▾"}
               </button>
@@ -978,6 +996,9 @@ export function VydaneFaktury({ mena, treneri, predvolba, onPredvolbaSpracovana,
               {pracujem === "vystav" ? "vystavujem…" : `Vystaviť ${suma(polozkyNahladu.reduce((a, p) => a + p.ks * p.cena, 0))} Kč`}
             </button>
           </div>
+          {!chyba && !hlaska && precoNie && pracujem !== "vystav" && (
+            <div style={{ marginTop: 8, fontSize: 12.5, color: C.orange, textAlign: "right" }}>Na vystavenie chýba: {precoNie}</div>
+          )}
           {(chyba || hlaska) && (
             <div style={{ marginTop: 8, fontSize: 12.5, color: chyba ? C.red : C.green }}>{chyba || hlaska}</div>
           )}
