@@ -8,6 +8,7 @@ import { trenerSlubu } from "./otazkyMesiaca";
 import { klucNezaplateneho, treningyBezBalicka, ukoncenyBalicekKlienta, zostatokBezPtmindera, zostatokKokpitu } from "./zostatokKokpitu";
 import { nazovProduktu } from "./nazvyProduktov";
 import { CENNIK } from "./cennik";
+import { jePoukazKlient, koncia, popisPoukazu } from "./poukazy";
 import { daysBetween, fmtCZK, fmtDMY, monthKey, monthLabel, monthsBetween, normName, quarterKey, quarterLabel, weekKey, weekLabel } from "./format";
 import { jePredplatne } from "./nazvyProduktov";
 import { moznostiPlatnosti, vetaPlatnosti, zostavaPoPlatnosti } from "./platnostZostatok";
@@ -2742,7 +2743,7 @@ export function deriveAnomalies(
   const seen = new Set<string>();
   for (const p of data.payments as PaymentRow[]) {
     if (!p.client || p.amount > 50000) continue; // skip report-total rows
-    if (clients[p.client] || serviceClients.has(p.client) || seen.has(p.client)) continue;
+    if (jePoukazKlient(p.client) || clients[p.client] || serviceClients.has(p.client) || seen.has(p.client)) continue;
     seen.add(p.client);
     push(`orphan|${p.client}`, "orange", "Platba bez sedení", `${p.client}: má platby, ale žiadne sedenia — over meno/priradenie`, p.client);
   }
@@ -3535,6 +3536,21 @@ export function deriveRegister(
       `${p.klient} — platba bez balíčka`,
       `${p.klient}: ${fmtCZK(p.suma)} nemá na čo ísť (posledná platba ${fmtDMY(p.datum)}). Chýba balíček, alebo je platba inému klientovi?`,
       15, p.klient, `platbanavyse|${p.klient}`, { trener: "Jerry" });
+  }
+
+  /**
+   * POUKAZ NIKTO NEUPLATNIL (13. 12. 2026, `poukazy.ts`). Mesiac pred koncom
+   * platnosti — vtedy sa ešte dá kupujúcemu pripomenúť. Po konci (14 dní)
+   * sa pýta, či prepadol. Peniaze sú Jerryho; meno kupujúceho je v texte.
+   */
+  for (const k of koncia(data.poukazy || [], dnesPraha())) {
+    const kedy = fmtDMY(k.platiDo);
+    add(k.kluc, "Rozhodnutie", k.dni < 0 ? "orange" : "blue",
+      `${k.kupujuci} — poukaz ${k.cislo} nikto neuplatnil`,
+      k.dni >= 0
+        ? `${k.kupujuci}: poukaz ${k.cislo} (${popisPoukazu(k)}) zatiaľ nikto neuplatnil a platí do ${kedy}. Pripomeň to kupujúcemu.`
+        : `${k.kupujuci}: poukaz ${k.cislo} (${popisPoukazu(k)}) skončil ${kedy} neuplatnený. Prepadol, alebo ho predĺžiš? Rozhodneš v Platbách a balíčkoch.`,
+      25, "workspace|platby", "poukaz-konci", { trener: "Jerry", oKom: k.kupujuci });
   }
 
   /**

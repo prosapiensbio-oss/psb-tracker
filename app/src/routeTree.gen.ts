@@ -48,6 +48,7 @@ import { Route as ApiPushRanoRouteImport } from './routes/api/push-rano'
 import { Route as ApiPushBehRouteImport } from './routes/api/push-beh'
 import { Route as ApiPushRouteImport } from './routes/api/push'
 import { Route as ApiPremenujRouteImport } from './routes/api/premenuj'
+import { Route as ApiPoukazyRouteImport } from './routes/api/poukazy'
 import { Route as ApiPonukyRouteImport } from './routes/api/ponuky'
 import { Route as ApiPlatbyRouteImport } from './routes/api/platby'
 import { Route as ApiPlanyRouteImport } from './routes/api/plany'
@@ -308,6 +309,11 @@ const ApiPushRoute = ApiPushRouteImport.update({
 const ApiPremenujRoute = ApiPremenujRouteImport.update({
   id: '/api/premenuj',
   path: '/api/premenuj',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPoukazyRoute = ApiPoukazyRouteImport.update({
+  id: '/api/poukazy',
+  path: '/api/poukazy',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiPonukyRoute = ApiPonukyRouteImport.update({
@@ -708,6 +714,7 @@ export interface FileRoutesByFullPath {
   '/api/plany': typeof ApiPlanyRoute
   '/api/platby': typeof ApiPlatbyRoute
   '/api/ponuky': typeof ApiPonukyRoute
+  '/api/poukazy': typeof ApiPoukazyRoute
   '/api/premenuj': typeof ApiPremenujRoute
   '/api/push': typeof ApiPushRoute
   '/api/push-beh': typeof ApiPushBehRoute
@@ -815,6 +822,7 @@ export interface FileRoutesByTo {
   '/api/plany': typeof ApiPlanyRoute
   '/api/platby': typeof ApiPlatbyRoute
   '/api/ponuky': typeof ApiPonukyRoute
+  '/api/poukazy': typeof ApiPoukazyRoute
   '/api/premenuj': typeof ApiPremenujRoute
   '/api/push': typeof ApiPushRoute
   '/api/push-beh': typeof ApiPushBehRoute
@@ -923,6 +931,7 @@ export interface FileRoutesById {
   '/api/plany': typeof ApiPlanyRoute
   '/api/platby': typeof ApiPlatbyRoute
   '/api/ponuky': typeof ApiPonukyRoute
+  '/api/poukazy': typeof ApiPoukazyRoute
   '/api/premenuj': typeof ApiPremenujRoute
   '/api/push': typeof ApiPushRoute
   '/api/push-beh': typeof ApiPushBehRoute
@@ -1032,6 +1041,7 @@ export interface FileRouteTypes {
     | '/api/plany'
     | '/api/platby'
     | '/api/ponuky'
+    | '/api/poukazy'
     | '/api/premenuj'
     | '/api/push'
     | '/api/push-beh'
@@ -1139,6 +1149,7 @@ export interface FileRouteTypes {
     | '/api/plany'
     | '/api/platby'
     | '/api/ponuky'
+    | '/api/poukazy'
     | '/api/premenuj'
     | '/api/push'
     | '/api/push-beh'
@@ -1246,6 +1257,7 @@ export interface FileRouteTypes {
     | '/api/plany'
     | '/api/platby'
     | '/api/ponuky'
+    | '/api/poukazy'
     | '/api/premenuj'
     | '/api/push'
     | '/api/push-beh'
@@ -1354,6 +1366,7 @@ export interface RootRouteChildren {
   ApiPlanyRoute: typeof ApiPlanyRoute
   ApiPlatbyRoute: typeof ApiPlatbyRoute
   ApiPonukyRoute: typeof ApiPonukyRoute
+  ApiPoukazyRoute: typeof ApiPoukazyRoute
   ApiPremenujRoute: typeof ApiPremenujRoute
   ApiPushRoute: typeof ApiPushRoute
   ApiPushBehRoute: typeof ApiPushBehRoute
@@ -1667,6 +1680,13 @@ declare module '@tanstack/react-router' {
       path: '/api/premenuj'
       fullPath: '/api/premenuj'
       preLoaderRoute: typeof ApiPremenujRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/poukazy': {
+      id: '/api/poukazy'
+      path: '/api/poukazy'
+      fullPath: '/api/poukazy'
+      preLoaderRoute: typeof ApiPoukazyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/ponuky': {
@@ -2212,6 +2232,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPlanyRoute: ApiPlanyRoute,
   ApiPlatbyRoute: ApiPlatbyRoute,
   ApiPonukyRoute: ApiPonukyRoute,
+  ApiPoukazyRoute: ApiPoukazyRoute,
   ApiPremenujRoute: ApiPremenujRoute,
   ApiPushRoute: ApiPushRoute,
   ApiPushBehRoute: ApiPushBehRoute,

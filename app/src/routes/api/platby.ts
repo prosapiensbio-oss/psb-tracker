@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import type { D1Database } from "@cloudflare/workers-types";
 
 import { audit } from "../../lib/psb/audit.server";
+import { jePoukazKlient } from "../../lib/psb/poukazy";
 import { currentUser, isAuthed, unauthorized } from "../../lib/psb/auth.server";
 import { fmtCZK, normName } from "../../lib/psb/format";
 import { bindings } from "../../lib/bindings.server";
@@ -617,9 +618,14 @@ export const Route = createFileRoute("/api/platby")({
           const vzor = vzorPlatby(r);
           let naucil = false;
           let chybaPravidla = "";
-          const zFaktury = await fakturaVPlatbe(DB, r);
+          // POUKAZ (13. 12. 2026): platba za poukaz neučí pravidlo platiteľa a
+          // nemení ho — Iva Stoklasková platí za poukaz, nie za seba, a jej
+          // vlastné pravidlo sa nesmie zmazať ako „platí za iného".
+          const zaPoukaz = jePoukazKlient(klient);
+          const zFaktury = zaPoukaz ? { nesie: false as const } : await fakturaVPlatbe(DB, r);
           try {
-            if (zFaktury.nesie) await pripojFakturu(DB, zFaktury.vydane, r, klient, kto);
+            if (zaPoukaz) { /* nič sa neučí */ }
+            else if (zFaktury.nesie) await pripojFakturu(DB, zFaktury.vydane, r, klient, kto);
             // Platba s číslom faktúry sa neučí a pravidlá nemení.
             else naucil = (await opravPravidlo(DB, vzor, [klient], !!b.zapamataj && smieSaZapamatat(vzor, klient) ? klient : null, kto)).naucil;
           } catch (e) {
@@ -649,7 +655,7 @@ export const Route = createFileRoute("/api/platby")({
           ).all().catch(() => ({ results: [] }))).results || []) as unknown as
             { klient: string; nazov: string; cena_czk: number | null; platnost_od: string; zrusene_at: string | null }[])
             .filter((x) => normName(x.klient) === normName(klient));
-          const navrh = balicekZPlatby({ suma: r.amount_czk, den: r.date.slice(0, 10), balicky: jehoBalicky });
+          const navrh = zaPoukaz ? null : balicekZPlatby({ suma: r.amount_czk, den: r.date.slice(0, 10), balicky: jehoBalicky });
 
           return Response.json({ ok: true, zapamatane: naucil, navrh, stav, ...(chybaPravidla ? { upozornenie: chybaPravidla } : {}) });
         }
@@ -720,6 +726,7 @@ export const Route = createFileRoute("/api/platby")({
               if (!v.ok) { chyby.push(`${oznacenie}: ${v.error}`); continue; }
               zapisane.push(`${oznacenie} → ${klient}${v.stav === "uz-bola" ? " (už bolo)" : v.stav === "spojena" ? " (spojené s ručným zápisom)" : ""}`);
               hotovo++;
+              if (jePoukazKlient(klient)) continue;
               try {
                 const zFaktury = await fakturaVPlatbe(DB, r);
                 if (zFaktury.nesie) await pripojFakturu(DB, zFaktury.vydane, r, klient, kto);

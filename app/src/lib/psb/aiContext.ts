@@ -1203,6 +1203,10 @@ export function buildAiContext(
      * Kniha hodín od 1. 12. 2026 (`kontrolaHodin.ts`): zaplatené = odtrénované.
      * Len klienti, u ktorých karta ukazuje viac, než bolo zaplatené.
      */
+    poukazy: {
+      poznamka: "PREČÍTAJ, NEPOČÍTAJ. Predané darčekové poukazy (od 13. 12. 2026, Workspace → Platby a balíčky). stav: caka = čaká na platbu z banky/faktúry, zaplateny = peniaze prišli, nikto ho ešte neuplatnil, uplatneny = obdarovaný ho použil (uplatnil), prepadol, zruseny. Platí 6 mesiacov (platiDo). Tržba je v mesiaci PREDAJA: v tabuľke platby stojí pod klientom „Poukaz P-…“ a pri uplatnení sa prepíše na obdarovaného (dátum ostáva). Platby s klientom „Poukaz …“ nie sú klient — do dlhov ani klientov ich nerátaj.",
+      zoznam: (data.poukazy || []).map((p) => ({ cislo: p.cislo, kupujuci: p.kupujuci, naCo: p.naCo, cena: p.cena, sposob: p.sposob, faktura: p.faktura || null, predane: p.predane, platiDo: p.platiDo, stav: p.stav, zaplatene: p.zaplatene, uplatnil: p.uplatnene?.klient || null, poznamka: p.poznamka || null })),
+    },
     platbyBezBalicka: { poznamka: "PREČÍTAJ, NEPOČÍTAJ. Platby od 1. 12. 2026 staršie než 14 dní, na ktoré niet balíčka. Opačný smer (balíček bez platby) je dlh.", klienti: data.platbyBezBalicka || [] },
     hodinyNesedia: {
       poznamka: "PREČÍTAJ, NEPOČÍTAJ. Od 1. 12. 2026 platí kontrola: zaplatené hodiny = odtrénované hodiny. Stav k 30. 11. 2026 sa prijal ako správny (staršie rozdiely sa zámerne neriešia; netvrď, kto a koľko mal nezaplatené). Tu sú len klienti, ktorým od 1. 12. karta ukazuje viac hodín, než zaplatili mínus odtrénovali. Prázdny zoznam = všetko sedí.",

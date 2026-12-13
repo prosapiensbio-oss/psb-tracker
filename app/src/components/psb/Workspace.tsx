@@ -47,6 +47,8 @@ import { useMobilRozlozenie } from "./useMobilRozlozenie";
 import { ZdravieKokpitu } from "./ZdravieKokpitu";
 import { KrokDopyty, KrokUzavierka, type KrokUzavierkyKarta, ZdrojeKlientov } from "./WorkspaceKroky";
 import { VytazenostTyzdna } from "./WorkspaceKroky";
+import { PoukazyKarta, UplatnitPoukazom } from "./PoukazyKarta";
+import { jePoukazKlient, klientPoukazu, popisPoukazu, poukazPrePlatbu } from "../../lib/psb/poukazy";
 import { AutomatickeBalicky, TyzdenKalendara, type Zvyraznenie, KrokPlatnost, KrokSms, NadpisSekcie, OtazkyPlatieb, ProfilKlienta, VsetkoVybavene } from "./WorkspaceKroky";
 import { bezAktivnehoBalicka, klucVybaveniaBezBalicka, treningyZObochZdrojov, vMinuseKlienta, type BezBalicka } from "../../lib/psb/bezBalicka";
 import { dlhJednehoKlienta, dlznici as spocitajDlznikov, type Dlznik } from "../../lib/psb/dlznici";
@@ -1577,6 +1579,8 @@ export function Workspace({ clients, mena, ktoSom, data, kalUdalosti, buduceTren
                       if (hotove.has(kluc)) return null;
                       const t = text(kluc, p.navrh);
                       const delenie = delim === p.fioId;
+                      // Platba za poukaz (13. 12. 2026): faktúra, alebo suma + priezvisko kupujúceho.
+                      const vp = poukazPrePlatbu(data.poukazy || [], { suma: p.suma, text: p.text, faktura: p.faktura?.cislo, fakturaKlient: p.faktura?.istota === "jedna" ? p.faktura.klient : null });
                       const spolu = diely.reduce((n, d) => n + (Number(d.suma) || 0), 0);
                       return (
                         <div key={kluc} style={{ ...riadok, flexWrap: "wrap" }}>
@@ -1592,12 +1596,19 @@ export function Workspace({ clients, mena, ktoSom, data, kalUdalosti, buduceTren
                               <div style={{ color: p.faktura.istota === "jedna" ? C.green : C.orange, marginTop: 2 }}>{p.faktura.dovod}</div>
                             )}
                             {p.poznamka && !p.faktura && <div style={{ color: C.orange, marginTop: 2 }}>{p.poznamka}</div>}
+                            {vp && <div style={{ color: C.green, marginTop: 2 }}>sedí na poukaz {vp.cislo} — {vp.kupujuci}, {popisPoukazu(vp)} {kc(vp.cena)}</div>}
                             {p.rozdelenie && !delenie && (
                               <div style={{ color: C.accentLight, marginTop: 2 }}>
                                 jeden prevod za viacerých: {p.rozdelenie.map((d) => `${d.klient} ${kc(d.suma)}`).join(" + ")}
                               </div>
                             )}
                           </div>
+                          {vp && !delenie && (
+                            <button onClick={() => void vybav(kluc, "/api/platby", { akcia: "priradz", fioId: p.fioId, klient: klientPoukazu(vp.cislo), zapamataj: false })}
+                              disabled={pracujem === kluc} style={hlavne(true)}>
+                              {pracujem === kluc ? "…" : `Priradiť k poukazu ${vp.cislo}`}
+                            </button>
+                          )}
                           {/* FAKTÚRA JE VÄZBA: VS sedí na jednu faktúru a suma tiež, stačí
                               jeden klik. Zapisuje človek a nič sa z toho nenaučí (server). */}
                           {!delenie && p.faktura?.istota === "jedna" && inyPrijem !== p.fioId && (() => {
@@ -1618,7 +1629,7 @@ export function Workspace({ clients, mena, ktoSom, data, kalUdalosti, buduceTren
                           })()}
                           {!delenie && (p.faktura?.istota !== "jedna" || inyPrijem === p.fioId) && (
                             <>
-                              <input list="ws-klienti" value={t} onChange={(e) => nastavText(kluc, e.target.value)} placeholder="komu patrí…" style={vstup(!!t && !mena.includes(t))} />
+                              <input list="ws-klienti" value={t} onChange={(e) => nastavText(kluc, e.target.value)} placeholder="komu patrí…" style={vstup(!!t && !mena.includes(t) && !jePoukazKlient(t))} />
                               {mena.includes(t.trim()) && <ProfilKlienta meno={t.trim()} onKlient={naStol} />}
                               <button onClick={() => void (async () => {
                                 const j = await vybav(kluc, "/api/platby", { akcia: "priradz", fioId: p.fioId, klient: t.trim(), zapamataj: true });
@@ -1887,6 +1898,8 @@ export function Workspace({ clients, mena, ktoSom, data, kalUdalosti, buduceTren
                         (Jerry, 4. 10. 2026: „keď dám vybavené, zmizne to a nič sa
                         nenapáruje"). */}
                     {!poKrokoch && <button onClick={() => oznacHotove(kluc)} style={vedlajsie}>vybavené</button>}
+                    {/* Prišiel s poukazom (13. 12. 2026) — dlh zaplatí poukaz. */}
+                    <UplatnitPoukazom klient={x.meno} poukazy={data.poukazy || []} onZmena={poZapise} />
                     {isty && denOtvoreny !== kluc && (
                       <div style={{ flexBasis: "100%", display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", margin: "2px 0 4px", fontSize: 12, color: C.green }}>
                         <span>Platba už prišla: {kc(isty.suma)} · {fmtDMY(isty.datum)} — meno aj suma sedia</span>
@@ -2259,6 +2272,9 @@ export function Workspace({ clients, mena, ktoSom, data, kalUdalosti, buduceTren
           <div style={{ padding: "6px 0 10px" }}><FioStiahnutie onZapisane={poZapise} /></div>
           <BtcPrijmyKarta polozky={btcPrijmy.polozky} chyba={btcPrijmy.chyba} mena={mena} onZapisane={poZapise} />
           <OtazkyPlatieb dlhy={data.dlhy} acks={data.anomalyAck || {}} balicky={balicky} platby={vlastnePlatby} trener={trenerKroku} clients={clients} onOpravene={poZapise} onKlient={naStol} />
+          {/* POUKAZY (návrh A, 13. 12. 2026) — predaj, prehľad, uplatnenie. */}
+          <PoukazyKarta poukazy={data.poukazy || []} mena={mena} onZmena={poZapise} uzke={uzke}
+            onFaktura={zive.some((x) => x.druh === "faktury") ? (f) => setPredvolbaFaktury(f) : undefined} />
           {sekcieKresli}
           {cudzie.map((x) => (
             <div key={x.trener} style={{ margin: "10px 0" }}>
@@ -2505,7 +2521,10 @@ export function Workspace({ clients, mena, ktoSom, data, kalUdalosti, buduceTren
             </div>
             {aktivna && (
               <>
-            <datalist id="ws-klienti">{mena.map((m) => <option key={m} value={m} />)}</datalist>
+            <datalist id="ws-klienti">
+              {(data.poukazy || []).filter((p) => p.stav === "caka").map((p) => <option key={p.cislo} value={klientPoukazu(p.cislo)} label={`${p.kupujuci} · ${popisPoukazu(p)} · ${p.cena} Kč`} />)}
+              {mena.map((m) => <option key={m} value={m} />)}
+            </datalist>
             {/* PONUKA BALÍČKA PO PRIRADENÍ PLATBY.
                 Peniaze dorazili — appka navrhne, čo si klient zrejme kúpil,
                 a zapíše to až na kliknutie. Vedľa toho rovno SMS, nech sa

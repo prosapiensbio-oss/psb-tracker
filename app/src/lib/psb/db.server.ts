@@ -1,4 +1,6 @@
 // Server-only D1 access for the PSB Tracker. All reads/writes hit env.DB.
+import { jePoukazKlient, stavPoukazov } from "./poukazy";
+import { nacitajPoukazyZoznam } from "./poukazy.server";
 import { zruseneMesacne } from "./zruseneTreningy";
 import { nacitajPlanovane } from "./planovanaPonuka.server";
 import { hodinyNavysePoMesiacoch } from "./hodinyNavyse";
@@ -416,12 +418,21 @@ export async function loadData(DB: D1Database): Promise<PSBData> {
      * karta dlžníkov, Dnes, Prehľad peňazí, stránka za odkazom aj Jarvis
      * čítajú ten istý zoznam `data.dlhy`.
      */
+    /**
+     * POUKAZY (13. 12. 2026): platba za poukaz nesie klienta `Poukaz P-…`.
+     * Do tržieb ide (`data.payments` nižšie berie všetky platby), do dlhov,
+     * osi klienta a „platby bez balíčka" nie — nie je to klient, kým ho niekto
+     * neuplatní (vtedy sa riadok prepíše na obdarovaného).
+     */
+    const platbyKlientov = (vlastnePlatby.results as any[]).filter((r) => !jePoukazKlient(r.klient));
+    data.poukazy = stavPoukazov(await nacitajPoukazyZoznam(DB), (vlastnePlatby.results as any[])
+      .map((r) => ({ klient: String(r.klient || ""), suma: Number(r.suma_czk) || 0, zruseneAt: r.zrusene_at || null })));
     {
       const { polozky, otvorenePoplatky, dvojcata, rozporyPtminder, naDalsiZaplatene } = dlhyKlientov({
         poplatky: (poplatky.results as any[]).map((r) => ({
           id: r.id, datum: r.datum, klient: r.client_name, popis: r.popis || "", suma: Number(r.suma_czk) || 0,
         })),
-        platby: (vlastnePlatby.results as any[]).map((r) => ({
+        platby: platbyKlientov.map((r) => ({
           id: r.id, klient: r.klient, datum: String(r.datum || "").slice(0, 10), suma: Number(r.suma_czk) || 0,
           zruseneAt: r.zrusene_at || null, vopred: !!r.vopred, sposob: r.sposob, fioId: r.fio_id,
         })),
@@ -437,7 +448,7 @@ export async function loadData(DB: D1Database): Promise<PSBData> {
       data.poplatky = otvorenePoplatky as PSBData["poplatky"];
       // Platby zapísané v Kokpite (banka, zošit) — na os času klienta a do
       // mailu s históriou (`osCasuKlienta` ich zlúči s platbami z PTmindera).
-      data.platbyKokpit = (vlastnePlatby.results as any[])
+      data.platbyKokpit = platbyKlientov
         .filter((r) => !r.zrusene_at)
         .map((r) => ({ klient: String(r.klient), datum: String(r.datum || "").slice(0, 10), suma: Number(r.suma_czk) || 0, sposob: String(r.sposob || "") }));
       data.dlhy = polozky;
@@ -447,7 +458,7 @@ export async function loadData(DB: D1Database): Promise<PSBData> {
           id: r.id, klient: String(r.klient), nazov: r.nazov, cena: r.cena_czk == null ? null : Number(r.cena_czk),
           platnostOd: String(r.platnost_od || "").slice(0, 10), zdroj: r.zdroj, zruseneAt: r.zrusene_at || null, poznamka: r.poznamka || null,
         })),
-        (vlastnePlatby.results as any[]).map((r) => ({
+        platbyKlientov.map((r) => ({
           id: r.id, klient: String(r.klient), datum: String(r.datum || "").slice(0, 10), suma: Number(r.suma_czk) || 0,
           zruseneAt: r.zrusene_at || null, vopred: !!r.vopred, sposob: r.sposob,
         })),
