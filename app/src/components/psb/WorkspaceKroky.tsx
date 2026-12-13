@@ -677,6 +677,8 @@ export function KrokPlatnost({ polozky, acks, trener, onVybavene, onKlient }: {
         const poznamka = [
           ostane ? (predplatne && !vyn ? `${ostane} h sa prenesie do ďalšieho balíčka` : `${ostane} h ostane ako doplnenie`) : "",
           prepadne ? `${prepadne} h prepadne` : "",
+          // Presun sa pri ďalšom balíčku zreže na to, čo naozaj zostane (13. 12. 2026, Jan Kral).
+          ostane && predplatne && !vyn && x.dni < 0 ? "tréning do konca platnosti presun zmenší" : "",
         ].filter(Boolean).join(" · ");
         return (
           <div key={kluc} style={{ ...riadok, alignItems: "center" }}>

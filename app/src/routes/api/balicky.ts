@@ -1,5 +1,6 @@
 import { balicekBerieFakturu, balicekZFaktury } from "../../lib/psb/fakturaNaDalsi";
 import { NAZOV_POPLATKU_UKONCENIA, poznamkaUkonceniaPredplatneho } from "../../lib/psb/ukonceniePredplatneho";
+import { prenosSoStropom } from "../../lib/psb/prenosHodin";
 import { chybaZmrazenia, posunDniZmrazenia, poznamkaZmrazenia } from "../../lib/psb/zmrazenie";
 import { dohodaPreDen, vetaDohody } from "../../lib/psb/dohodaBalicka";
 import { cakajucaFaktura, pripojFakturuKBalicku } from "../../lib/psb/fakturaNaDalsi.server";
@@ -105,6 +106,8 @@ async function zapisBalicek(
   b: { klient: string; nazov: string; hodiny: number | null; od: string; doDna: string | null; cena: number | null; poznamka: string | null },
   kto: string | null | undefined,
   akcia = "balicek-novy",
+  /** Koľko klientovi zostalo na konci predošlého balíčka; presun sa naň zreže. null = nevieme. */
+  zostaloNaKonci: number | null = null,
 ): Promise<{ id: string; prenesene: number; vznikol: boolean }> {
   const id = uid();
   // Meno sa NEPOROVNÁVA v SQL (21. 10. 2026): presun zapísaný pod „Tomas
@@ -116,11 +119,14 @@ async function zapisBalicek(
     ).bind(b.od).all().catch(() => ({ results: [] }))).results || []) as unknown as { id: string; klient: string; hodiny: number; z_platnosti_do: string }[])
       .filter((x) => normName(x.klient) === normName(b.klient))
     : [];
-  const prenesene = caka.reduce((a, x) => a + (Number(x.hodiny) || 0), 0);
+  const { prenesene, zrezane } = prenosSoStropom(caka.reduce((a, x) => a + (Number(x.hodiny) || 0), 0), zostaloNaKonci);
   const hodinySpolu = b.hodiny == null ? null : b.hodiny + prenesene;
-  const poznamkaSpolu = prenesene
-    ? [b.poznamka, `+${prenesene} h prenesené z balíčka do ${caka.map((x) => x.z_platnosti_do).join(", ")}`].filter(Boolean).join(" · ").slice(0, 400)
-    : b.poznamka;
+  const doKedy = caka.map((x) => x.z_platnosti_do).join(", ");
+  const poznamkaSpolu = [
+    b.poznamka,
+    prenesene ? `+${prenesene} h prenesené z balíčka do ${doKedy}` : "",
+    zrezane ? `presun zrezaný o ${zrezane} h — po odkliknutí ešte trénoval, na konci zostalo ${prenesene} h` : "",
+  ].filter(Boolean).join(" · ").slice(0, 400) || b.poznamka;
   // Dve zariadenia alebo plánovač sa môžu predbehnúť: index z migrácie 0130
   // druhý automatický balíček odmietne a tu sa to pozná — bez presunu hodín
   // a bez riadku v audite, akoby sa nestalo nič. Ručný balíček index nepozná.
@@ -135,7 +141,7 @@ async function zapisBalicek(
       "UPDATE balicky_presun SET pouzite_balicek_id = ?1, pouzite_at = ?2 WHERE id = ?3",
     ).bind(id, teraz(), x.id)));
   }
-  await audit(DB, { action: akcia, predmet: `${b.klient} — ${b.nazov}`, neu: `${hodinySpolu ?? "paušál"} h, ${b.od}–${b.doDna || "bez konca"}${prenesene ? ` (z toho ${prenesene} h prenesené)` : ""}`, actor: kto || undefined });
+  await audit(DB, { action: akcia, predmet: `${b.klient} — ${b.nazov}`, neu: `${hodinySpolu ?? "paušál"} h, ${b.od}–${b.doDna || "bez konca"}${prenesene ? ` (z toho ${prenesene} h prenesené)` : ""}${zrezane ? ` · presun zrezaný o ${zrezane} h` : ""}`, actor: kto || undefined });
   return { id, prenesene, vznikol: true };
 }
 
@@ -399,7 +405,7 @@ export const Route = createFileRoute("/api/balicky")({
               klient: p.klient, nazov: podlaFa?.nazov ?? p.nazov, hodiny: podlaFa?.hodiny ?? dohoda?.hodiny ?? p.hodiny, od: p.odDna,
               doDna: podlaFa ? podlaFa.doDna : p.doDna, cena: podlaFa?.cena ?? dohoda?.cena ?? p.cena,
               poznamka: podlaFa || dohoda ? `${poznamka} · ${(podlaFa || dohoda)!.veta}`.slice(0, 400) : poznamka,
-            }, kto || "kokpit", "balicek-predplatne-pokracuje");
+            }, kto || "kokpit", "balicek-predplatne-pokracuje", p.nevycerpane);
             zapisane = true;
             if (vznikol) vznikli.push({ klient: p.klient, nazov: p.nazov, od: p.odDna, navrat: false });
           }

@@ -20,6 +20,7 @@ import { balicekPreOs, hodinZNazvuBalicka, osCasuKlienta, type Udalost } from ".
 import { dnesPraha, terazPraha } from "../src/lib/psb/cas";
 import { zostatokNaOdkaze } from "../src/lib/psb/historiaMail";
 import { upozorneniaHodin, poslednaZmenaStavu } from "../src/lib/psb/workspaceKroky";
+import { preneseneZPoznamky } from "../src/lib/psb/zostatokKokpitu";
 import { EMPTY_DATA, type PSBData } from "../src/lib/psb/types";
 import { priebehBalickov, vypisHodin } from "../src/lib/psb/vypisHodin";
 import { historiaPreMail } from "../src/lib/psb/historiaMail";
@@ -127,6 +128,9 @@ const data: PSBData = {
     zruseneAt: r.zrusene_at || null, kotva: /^zostatok prevzatý/i.test(String(r.poznamka || "")),
     // Ukončený balíček s vrátením = nula (Radek Baláž) — ako v loadData.
     ukonceny: jeUkonceny(r),
+    // Prenesené hodiny sú zaplatené aj v nezaplatenom balíčku — ako v loadData
+    // (bez nich kontrolór hlásil Janovi Kralovi kartu −1 h, appka 0 h; 13. 12. 2026).
+    prenesene: preneseneZPoznamky(r.poznamka) || undefined,
   })),
   /**
    * RUČNÉ ZÁSAHY SA MUSIA VOLAŤ `clientOverrides` A BYŤ MAPA PODĽA MENA.
