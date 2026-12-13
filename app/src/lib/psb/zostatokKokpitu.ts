@@ -341,7 +341,19 @@ export function zostatokKokpitu(
   const jeNezaplateny = (b: BalicekPreZostatok) => nezaplatene.has(klucNezaplateneho(b.klient, b.platnostOd));
   // Nezaplatený balíček dáva len hodiny prenesené zo zaplateného (24. 11. 2026).
   const prenesene = (b: BalicekPreZostatok) => Math.min(b.hodiny || 0, b.prenesene || 0);
-  const spolu = pausal ? 0 : aktivne.reduce((a, b) => a + (jeNezaplateny(b) ? prenesene(b) : (b.hodiny || 0)), 0);
+  /**
+   * MINUTÝ STARŠÍ BALÍČEK SA DO „Z KOĽKÝCH" NEPOČÍTA (Jerry, 13. 12. 2026,
+   * nad Gažom a Knapčokom: „ak klientovi došli už 18 hodín zo starého,
+   * nezapočítavaj to tam"). Dve 18h cez seba dávali „1/36" — klient má
+   * 1 hodinu z nového balíčka, starý je dávno minutý. Zostatok sa nemení,
+   * mení sa len menovateľ (a minuté). Najnovší balíček ostáva vždy.
+   */
+  const { zvysok: zvysokBalicka } = pausal ? { zvysok: new Map<BalicekPreZostatok, number>() }
+    : prebehOdpoctu(balicky.filter((b) => normName(b.klient) === k), k, sedenia, dnes, zadarmo, jeNezaplateny);
+  const doMenovatela = aktivne.filter((b) => b === najnovsi || b.hodiny == null || (zvysokBalicka.get(b) ?? 1) > 0);
+  const hodinZ = (xs: BalicekPreZostatok[]) => xs.reduce((a, b) => a + (jeNezaplateny(b) ? prenesene(b) : (b.hodiny || 0)), 0);
+  // Nový balíček ešte nezaplatený (dáva 0 h) → menovateľ drží starý, inak „−1 z 0" (Hanus).
+  const spolu = pausal ? 0 : (hodinZ(doMenovatela) > 0 ? hodinZ(doMenovatela) : hodinZ(aktivne));
   const nezaplateneHodin = pausal ? 0 : aktivne.filter(jeNezaplateny).reduce((a, b) => a + (b.hodiny || 0) - prenesene(b), 0);
 
   let minute = 0;

@@ -25,6 +25,13 @@ describe("zostatokKokpitu", () => {
     expect(z).toMatchObject({ spolu: 16, minute: 3, zostatok: 13 });
   });
 
+  it("minutý starší balíček sa do menovateľa nepočíta (Gažo, 13. 12. 2026)", () => {
+    const st = Array.from({ length: 18 }, (_, i) => s(`2026-08-${String(i + 1).padStart(2, "0")}`));
+    const z = zostatokKokpitu([b("2026-07-24", "2027-01-23", 18, "OFF - 18 hodín"), b("2026-10-09", "2027-04-08", 18, "18h Balíček")], "Vitezslav Papiež",
+      [...st, ...Array.from({ length: 17 }, (_, i) => s(`2026-10-${String(i + 10).padStart(2, "0")}`))], "2026-12-13");
+    expect(z).toMatchObject({ zostatok: 1, spolu: 18, minute: 17, nazov: "18h Balíček" });
+  });
+
   it("90 minút je 1,5 h; tréning zadarmo sa neodpočíta", () => {
     const z = zostatokKokpitu([b("2026-10-01", null, 6)], "Vitezslav Papiež", [s("2026-10-02", 90), s("2026-10-05")], "2026-10-06",
       new Set(["vitezslav papiez|2026-10-05"]));
@@ -65,7 +72,8 @@ describe("nezaplatený balíček je nula (Jerry, 3. 10. 2026)", () => {
 
   it("po zaplatení to isté členstvo dáva hodiny: 12 − 7 = 5", () => {
     const z = zostatokKokpitu([h("2026-09-09", "2026-10-08"), h("2026-10-02", "2026-11-01")], "Lukas Hanus", treningy, "2026-10-03");
-    expect(z).toMatchObject({ zostatok: 5, nadRamec: 0, spolu: 12, nezaplateneHodin: 0 });
+    // Od 13. 12. 2026 minutý starší balíček do „z koľkých" nejde: 5 z 6, nie z 12.
+    expect(z).toMatchObject({ zostatok: 5, nadRamec: 0, spolu: 6, nezaplateneHodin: 0 });
   });
 
   it("po 8. 10. (staré skončilo) mínus zostáva, kým sa nezaplatí: −1 → po platbe 5", () => {
@@ -193,8 +201,8 @@ describe("vyčerpané doplnenie bez konca nedrží členstvo", () => {
     expect(zostatokKokpitu([riadny, neskorsie], "Vitezslav Papiež", sedem.slice(0, 6), "2026-11-01")).toMatchObject({ zostatok: 1, nazov: "Doplnenie členstva" });
   });
 
-  it("popri platnom riadnom balíčku sa nič nemení — ani veľkosť", () => {
-    expect(zostatokKokpitu([doplnenie, riadny], "Vitezslav Papiež", sedem, "2026-10-01")).toMatchObject({ zostatok: 0, spolu: 7, nazov: "6h Předplatné" });
+  it("popri platnom riadnom balíčku zostatok drží; minuté doplnenie do veľkosti nejde (13. 12. 2026)", () => {
+    expect(zostatokKokpitu([doplnenie, riadny], "Vitezslav Papiež", sedem, "2026-10-01")).toMatchObject({ zostatok: 0, spolu: 6, nazov: "6h Předplatné" });
   });
 
   it("prevzatý zostatok pod menom produktu ostáva členstvom (Josef Šnirych, SPECIAL 3)", () => {
