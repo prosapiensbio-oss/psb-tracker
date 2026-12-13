@@ -1,4 +1,6 @@
 import { oznam, pocuvaj } from "../../lib/psb/obnovaSignal";
+import { UplatnitPoukazom } from "./PoukazyKarta";
+import { popisPoukazu } from "../../lib/psb/poukazy";
 import { jePredplatne } from "../../lib/psb/nazvyProduktov";
 import { mesiacZavazku, poplatokUkoncenia } from "../../lib/psb/ukonceniePredplatneho";
 import { DOVODY_ZMRAZENIA, posunDniZmrazenia } from "../../lib/psb/zmrazenie";
@@ -412,6 +414,11 @@ export function KlientStol({ clients, mena, data, kalUdalosti, btcSats, btc, onO
     return m;
   }, [os, stavy, meno, data.historiaBalickov, data.sessions]);
 
+  const mojePoukazy = useMemo(
+    () => (data.poukazy || []).filter((p) => normName(p.kupujuci) === normName(meno) || normName(p.uplatnene?.klient || "") === normName(meno))
+      .sort((a, b) => b.predane.localeCompare(a.predane)),
+    [data.poukazy, meno],
+  );
   const mojeBalicky = useMemo(
     () => balicky.filter((b) => normName(b.klient) === normName(meno) && !b.zrusene_at).sort((a, b) => b.platnost_od.localeCompare(a.platnost_od)),
     [balicky, meno],
@@ -1855,6 +1862,37 @@ export function KlientStol({ clients, mena, data, kalUdalosti, btcSats, btc, onO
               Doteraz sa nahodený balíček nikde nezobrazoval: zapísal sa do
               databázy a z obrazovky zmizol. Len tieto riadky sa dajú upraviť
               a zrušiť; PTminder pod nimi je export, nie zápisník. */}
+          {/* POUKAZY V PROFILE (Jerry, 13. 12. 2026: „chcem, aby si mi predaný
+              poukaz vložil aj do profilov do balíčkov"). Kupujúci vidí, čo
+              kúpil a kto ho uplatnil; obdarovaný, od koho jeho balíček je.
+              A kto prišiel s poukazom, tu ho aj uplatní. */}
+          {filter === "balicky" && (mojePoukazy.length > 0 || (data.poukazy || []).some((p) => p.stav === "zaplateny")) && (
+            <div style={{ marginBottom: 14 }}>
+              {mojePoukazy.length > 0 && <div style={hlavicka}>POUKAZY</div>}
+              {mojePoukazy.map((p) => {
+                const kupil = normName(p.kupujuci) === normName(meno);
+                const farba = p.stav === "zaplateny" ? C.green : p.stav === "caka" ? C.orange : p.stav === "uplatneny" ? C.blue : C.textDim;
+                const stav = p.stav === "zaplateny" ? "zaplatený, čaká na uplatnenie"
+                  : p.stav === "caka" ? (p.sposob === "faktura" ? "čaká na úhradu faktúry" : "čaká na platbu z banky")
+                  : p.stav === "uplatneny" ? (kupil ? `uplatnil(a) ${p.uplatnene?.klient} ${fmtDMY(p.uplatnene?.den || "")}` : `uplatnený ${fmtDMY(p.uplatnene?.den || "")}`)
+                  : p.stav === "prepadol" ? "prepadol" : "zrušený";
+                return (
+                  <div key={p.cislo} style={{ display: "flex", gap: 10, alignItems: "baseline", flexWrap: "wrap", padding: "7px 0", borderBottom: `1px solid ${mix(C.border, 35)}`, fontSize: 12.5 }}>
+                    <span style={{ fontFamily: "ui-monospace, Menlo, monospace", fontSize: 11.5, color: C.accentLight, background: mix(C.accent, 14), borderRadius: 6, padding: "1px 6px" }}>{p.cislo}</span>
+                    <span style={{ fontWeight: 600 }}>{popisPoukazu(p)}</span>
+                    <span style={{ color: C.textMuted, fontSize: 11.5, flex: "1 1 200px" }}>
+                      {kupil ? `kúpil(a) ${fmtDMY(p.predane)} za ${fmtCZK(p.cena)}` : `darček od ${p.kupujuci} (${fmtDMY(p.predane)})`}
+                      {p.stav !== "uplatneny" && p.stav !== "zruseny" ? ` · platí do ${fmtDMY(p.platiDo)}` : ""}
+                      {p.poznamka ? ` · ${p.poznamka}` : ""}
+                    </span>
+                    <span style={{ fontSize: 11, fontWeight: 600, color: farba }}>{stav}</span>
+                  </div>
+                );
+              })}
+              <UplatnitPoukazom klient={meno} poukazy={data.poukazy || []} onZmena={() => { void nacitajBalicky(); oznam("peniaze"); }} />
+            </div>
+          )}
+
           {filter === "balicky" && !!mojeBalicky.length && (
             <div style={{ marginBottom: 14 }}>
               {dlh.dlzi > 0 && (
