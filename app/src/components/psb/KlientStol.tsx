@@ -1,5 +1,5 @@
 import { oznam, pocuvaj } from "../../lib/psb/obnovaSignal";
-import { UplatnitPoukazom } from "./PoukazyKarta";
+import { PoukazyKarta, UplatnitPoukazom } from "./PoukazyKarta";
 import { popisPoukazu } from "../../lib/psb/poukazy";
 import { jePredplatne } from "../../lib/psb/nazvyProduktov";
 import { mesiacZavazku, poplatokUkoncenia } from "../../lib/psb/ukonceniePredplatneho";
@@ -1866,8 +1866,12 @@ export function KlientStol({ clients, mena, data, kalUdalosti, btcSats, btc, onO
               poukaz vložil aj do profilov do balíčkov"). Kupujúci vidí, čo
               kúpil a kto ho uplatnil; obdarovaný, od koho jeho balíček je.
               A kto prišiel s poukazom, tu ho aj uplatní. */}
-          {filter === "balicky" && (mojePoukazy.length > 0 || (data.poukazy || []).some((p) => p.stav === "zaplateny")) && (
+          {filter === "balicky" && (
             <div style={{ marginBottom: 14 }}>
+              {/* Predaj priamo z profilu kupujúceho (Jerry, 13. 12. 2026,
+                  pri Ive Stoklaskovej: „ja to tu nevidím"). */}
+              <PoukazyKarta key={`poukaz-${meno}`} poukazy={data.poukazy || []} mena={Object.keys(clients)} kupujuciPevny={meno} lenPredaj
+                onZmena={() => { void nacitajBalicky(); }} onFaktura={onFaktura ? (f) => onFaktura(f) : undefined} />
               {mojePoukazy.length > 0 && <div style={hlavicka}>POUKAZY</div>}
               {mojePoukazy.map((p) => {
                 const kupil = normName(p.kupujuci) === normName(meno);

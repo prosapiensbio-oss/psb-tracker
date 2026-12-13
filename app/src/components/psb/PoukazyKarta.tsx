@@ -39,16 +39,20 @@ async function posli(telo: Record<string, unknown>): Promise<{ ok: boolean; erro
   }
 }
 
-export function PoukazyKarta({ poukazy, mena, onZmena, onFaktura, uzke }: {
+export function PoukazyKarta({ poukazy, mena, onZmena, onFaktura, uzke, kupujuciPevny, lenPredaj }: {
   poukazy: PoukazSoStavom[];
   mena: string[];
   onZmena: () => void;
   /** Otvorí kartu Faktúry s predvyplnenou položkou; chýba, keď ju prihlásený nemá. */
   onFaktura?: (p: { klient: string; popis: string; cena: number }) => void;
   uzke?: boolean;
+  /** Profil klienta: kupujúci je ten, koho profil je otvorený. */
+  kupujuciPevny?: string;
+  /** Profil klienta: len tlačidlo a formulár predaja, bez zoznamu (ten má profil svoj). */
+  lenPredaj?: boolean;
 }) {
   const [formular, setFormular] = useState(false);
-  const [kupujuci, setKupujuci] = useState("");
+  const [kupujuci, setKupujuci] = useState(kupujuciPevny || "");
   const [naCo, setNaCo] = useState(MOZNOSTI[0].nazov);
   const [cena, setCena] = useState(String(MOZNOSTI[0].cena));
   const [sposob, setSposob] = useState<SposobPoukazu>("hotovost");
@@ -75,7 +79,7 @@ export function PoukazyKarta({ poukazy, mena, onZmena, onFaktura, uzke }: {
     if (!j.ok || !j.cislo) { setChyba(j.error || "Nepodarilo sa uložiť."); return; }
     const popis = popisPoukazu({ naCo, cena: Number(cena) || 0 });
     setPoslednyPredaj({ cislo: j.cislo, kupujuci, popis, cena: Number(cena) || 0, sposob });
-    setFormular(false); setKupujuci(""); setFaktura(""); setPoznamka(""); setPredane(dnesPraha());
+    setFormular(false); setKupujuci(kupujuciPevny || ""); setFaktura(""); setPoznamka(""); setPredane(dnesPraha());
     oznam("peniaze"); onZmena();
   };
 
@@ -113,7 +117,7 @@ export function PoukazyKarta({ poukazy, mena, onZmena, onFaktura, uzke }: {
   return (
     <div style={{ margin: "6px 0 14px" }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-        <NadpisSekcie pocet={otv.length}>Poukazy</NadpisSekcie>
+        {lenPredaj ? <span /> : <NadpisSekcie pocet={otv.length}>Poukazy</NadpisSekcie>}
         {!formular && <button onClick={() => { setFormular(true); setPoslednyPredaj(null); setHlaska(""); }} style={{ ...tlacidlo(false), color: C.accentLight, borderColor: mix(C.accent, 55), background: mix(C.accent, 16), fontWeight: 600 }}>+ Predaný poukaz</button>}
       </div>
 
@@ -181,7 +185,7 @@ export function PoukazyKarta({ poukazy, mena, onZmena, onFaktura, uzke }: {
       {chyba && <div style={{ fontSize: 12.5, color: C.red, margin: "4px 0 8px" }}>{chyba}</div>}
       {hlaska && <div style={{ fontSize: 12.5, color: C.green, margin: "4px 0 8px" }}>{hlaska}</div>}
 
-      {otv.map((p) => {
+      {!lenPredaj && otv.map((p) => {
         const dni = konciace.get(p.cislo);
         return (
           <div key={p.cislo} style={riadok}>
@@ -227,9 +231,9 @@ export function PoukazyKarta({ poukazy, mena, onZmena, onFaktura, uzke }: {
           </div>
         );
       })}
-      {!otv.length && !formular && <div style={{ fontSize: 12, color: C.textDim, padding: "4px 0" }}>Žiadny neuplatnený poukaz.</div>}
+      {!lenPredaj && !otv.length && !formular && <div style={{ fontSize: 12, color: C.textDim, padding: "4px 0" }}>Žiadny neuplatnený poukaz.</div>}
 
-      {ostatne.length > 0 && (
+      {!lenPredaj && ostatne.length > 0 && (
         <div style={{ marginTop: 6 }}>
           <button onClick={() => setArchiv((v) => !v)} style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: "inherit", fontSize: 12, color: C.textMuted }}>
             {archiv ? "▾" : "▸"} Uplatnené, prepadnuté a zrušené ({ostatne.length})
