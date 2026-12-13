@@ -89,7 +89,11 @@ const poleStyl: React.CSSProperties = {
   boxSizing: "border-box",
 };
 const popisStyl: React.CSSProperties = { fontSize: 11, color: C.textDim, marginBottom: 3, display: "block" };
-const nadpisSekcie: React.CSSProperties = { fontSize: 10.5, fontWeight: 700, letterSpacing: 0.5, textTransform: "uppercase", color: C.textDim, marginBottom: 8 };
+const nadpisSekcie: React.CSSProperties = { fontSize: 11, fontWeight: 700, letterSpacing: 0.4, textTransform: "uppercase", color: C.accentLight, margin: "14px 0 6px" };
+const chipStyl: React.CSSProperties = { display: "inline-flex", gap: 5, alignItems: "center", padding: "5px 10px", borderRadius: 99, border: `1px solid ${C.border}`, fontSize: 12, color: C.textMuted, background: "transparent", cursor: "pointer", fontFamily: "inherit" };
+const chipOn: React.CSSProperties = { borderColor: C.accent, background: mix(C.accent, 16), color: C.accentLight };
+const tdStyl: React.CSSProperties = { padding: "4px 6px", verticalAlign: "middle" };
+const poleMaleStyl: React.CSSProperties = { ...poleStyl, padding: "6px 8px" };
 const malyTl: React.CSSProperties = { height: 34, borderRadius: 8, border: `1px solid ${C.border}`, background: "transparent", color: C.textMuted, cursor: "pointer", fontFamily: "inherit", fontSize: 12 };
 const rychlyTl: React.CSSProperties = { padding: "6px 11px", borderRadius: 999, fontSize: 12, cursor: "pointer", border: `1px dashed ${C.border}`, background: "transparent", color: C.textMuted, fontFamily: "inherit" };
 
@@ -139,6 +143,9 @@ export function VydaneFaktury({ mena, treneri, predvolba, onPredvolbaSpracovana,
   const [vsetkyFirmy, setVsetkyFirmy] = useState(false);
   /** Pri ktorom riadku je otvorený výber popisu z minulých faktúr (−1 = hlavný). */
   const [popisyPre, setPopisyPre] = useState<number | null>(null);
+  /** Čo povedal register ARES na zadané IČ (13. 12. 2026). */
+  const [aresStav, setAresStav] = useState<{ ok: boolean; text: string } | null>(null);
+  const posledneIco = useRef("");
   /** Faktúra, ku ktorej je otvorené okno SMS (id). */
   const [smsK, setSmsK] = useState<string | null>(null);
   /**
@@ -514,6 +521,21 @@ export function VydaneFaktury({ mena, treneri, predvolba, onPredvolbaSpracovana,
     if (j) setHlaska(`Platí ${x.firma} — údaje uložené k ${f.klient}.${u.email ? "" : " Doplň ešte e-mail, kam faktúra pôjde."}`);
     if (j && !u.email) setUpravujemUdaje(true);
   };
+  /** IČ s ôsmimi číslicami → firma, DIČ a adresa z ARES. Prepíše len to, čo register vie. */
+  const nacitajAres = async (vstup: string) => {
+    const ico = vstup.replace(/\s/g, "");
+    if (ico.length !== 8 || ico === posledneIco.current) { if (ico.length !== 8) setAresStav(null); return; }
+    posledneIco.current = ico;
+    setAresStav({ ok: true, text: "hľadám v registri ARES…" });
+    const j = await fetch("/api/vydane-faktury", {
+      method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ akcia: "ares", ico }),
+    }).then((r) => r.json()).catch(() => ({ ok: false, error: "ARES sa nedá zavolať — skús znova." })) as { ok?: boolean; error?: string; udaje?: { firma: string; ico: string; dic: string; ulica: string; psc: string; mesto: string; stat: string } };
+    if (!j.ok || !j.udaje) { posledneIco.current = ""; setAresStav({ ok: false, text: j.error || "ARES nevrátil nič." }); return; }
+    const a = j.udaje;
+    setU((x) => (x.ico.replace(/\s/g, "") !== ico ? x : { ...x, firma: a.firma, ico: a.ico, dic: a.dic, ulica: a.ulica, psc: a.psc, mesto: a.mesto, stat: a.stat }));
+    setAresStav({ ok: true, text: `Z registra ARES: ${a.firma}, ${[a.ulica, a.psc, a.mesto].filter(Boolean).join(", ")}` });
+  };
   const otvorInuFirmu = () => {
     setU((x) => ({ ...x, firma: "", ico: "", dic: "", ulica: "", psc: "", mesto: "" }));
     setUpravujemUdaje(true);
@@ -639,8 +661,8 @@ export function VydaneFaktury({ mena, treneri, predvolba, onPredvolbaSpracovana,
       <div style={otvorenaNova ? { display: "flex", gap: 16, alignItems: "flex-start", flexWrap: "wrap" } : undefined}>
       <div style={otvorenaNova ? { flex: "1 1 480px", minWidth: 0 } : undefined}>
       {otvorenaNova && (
-        <div style={{ padding: 12, borderRadius: 11, border: `1px solid ${C.border}`, background: mix(C.card, 60), marginBottom: 14 }}>
-          <div style={nadpisSekcie}>Odberateľ</div>
+        <div style={{ padding: "14px 16px", borderRadius: 16, border: `1px solid ${C.border}`, background: C.surface, marginBottom: 14 }}>
+          <div style={{ ...nadpisSekcie, marginTop: 0 }}>Odberateľ</div>
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 10 }}>
             <div style={{ flex: "2 1 200px" }}>
               <span style={popisStyl}>Klient</span>
@@ -649,20 +671,23 @@ export function VydaneFaktury({ mena, treneri, predvolba, onPredvolbaSpracovana,
               <VyberMena hodnota={f.klient} mena={mena} onZmen={(v) => setF((s) => ({ ...s, klient: v }))} placeholder="meno klienta — aj nový" style={poleStyl} varovanie={false} />
             </div>
             <Pole label="Vystavené" hodnota={f.vystavene} nastav={(v) => setF((s) => ({ ...s, vystavene: v }))} typ="date" />
-            <Pole label="Splatnosť (dní)" hodnota={f.splatnostDni} nastav={(v) => setF((s) => ({ ...s, splatnostDni: v }))} typ="number" />
-            <div style={{ flex: "1 1 130px", alignSelf: "flex-end", fontSize: 11.5, color: C.textDim, paddingBottom: 8 }}>
-              splatná {den(splatnostZ(f.vystavene, Number(f.splatnostDni) || SPLATNOST_DNI))}
+            <div style={{ flex: "1 1 130px", minWidth: 0 }}>
+              <span style={popisStyl}>Splatnosť</span>
+              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <input value={f.splatnostDni} onChange={(e) => setF((s) => ({ ...s, splatnostDni: e.target.value }))} type="number" min={1} style={{ ...poleStyl, width: 60 }} />
+                <span style={{ fontSize: 12, color: C.textMuted, whiteSpace: "nowrap" }}>dní · {den(splatnostZ(f.vystavene, Number(f.splatnostDni) || SPLATNOST_DNI)).replace(/\s?\d{4}$/, "")}</span>
+              </div>
             </div>
           </div>
           {/* NOVÝ KLIENT NIE JE CHYBA (Jerry, 13. 12. 2026, Tereza Mikšíková):
               platila vopred, začne až vo februári a v Kokpite ešte nebola —
               oranžové pole vyzeralo, že faktúru vystaviť nejde. */}
           {f.klient.trim() && (
-            <div style={{ margin: "-2px 0 10px" }}>
+            <div style={{ margin: "0 0 4px" }}>
               <span style={popisStyl}>Platí</span>
               <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
                 <span style={{ padding: "5px 10px", borderRadius: 999, fontSize: 11.5, border: `1px solid ${!u.ico.trim() ? C.accent : C.border}`, background: !u.ico.trim() ? mix(C.accent, 14) : "transparent", color: !u.ico.trim() ? C.accentLight : C.textDim }}
-                  title="Bez IČ — na doklade bude meno klienta">{u.ico.trim() ? "osobne" : `${f.klient.trim()} osobne`}</span>
+                  title="Bez IČ — na doklade bude meno klienta">{u.ico.trim() ? "sám / sama" : `${f.klient.trim().split(" ")[0]} sám / sama`}</span>
                 {u.ico.trim() && !znameFirmy.some((x) => x.ico === u.ico.trim()) && (
                   <span style={{ padding: "5px 10px", borderRadius: 999, fontSize: 11.5, border: `1px solid ${C.accent}`, background: mix(C.accent, 14), color: C.accentLight }}>{u.firma || "firma"} · IČ {u.ico}</span>
                 )}
@@ -684,68 +709,127 @@ export function VydaneFaktury({ mena, treneri, predvolba, onPredvolbaSpracovana,
                 )}
                 <button type="button" onClick={otvorInuFirmu}
                   style={{ padding: "5px 10px", borderRadius: 999, fontSize: 11.5, cursor: "pointer", fontFamily: "inherit", border: `1px dashed ${C.border}`, background: "transparent", color: C.textMuted }}>
-                  + nová firma…
+                  iná firma…
                 </button>
+                {udajeKlienta && !upravujemUdaje && (
+                  <button type="button" onClick={() => setUpravujemUdaje(true)} style={{ ...chipStyl, borderStyle: "dashed" }}>upraviť údaje</button>
+                )}
+              </div>
+            </div>
+          )}
+          {f.klient.trim() && upravujemUdaje && (
+            <div id="faktura-udaje" style={{ marginTop: 8, padding: "10px 12px", borderRadius: 12, border: `1px solid ${C.border}`, background: mix(C.card, 40) }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8, marginBottom: 8 }}>
+                <span style={{ fontSize: 12, color: C.textMuted }}>
+                  {udajeKlienta ? `Fakturačné údaje — ${f.klient.trim()}` : `${f.klient.trim()} je nový — údaje sa uložia spolu s faktúrou`}
+                </span>
+                <button type="button" onClick={() => setUpravujemUdaje(false)} style={{ ...odkazStyl, color: C.textDim }}>skryť</button>
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "120px minmax(0,1fr)", gap: 8, marginBottom: 8 }}>
+                <div>
+                  <span style={popisStyl}>IČ</span>
+                  <input value={u.ico} inputMode="numeric" placeholder="8 číslic" onChange={(e) => { const v = e.target.value; setU((x) => ({ ...x, ico: v })); void nacitajAres(v); }} style={poleStyl} />
+                </div>
+                <div>
+                  <span style={popisStyl}>Firma / meno na faktúre</span>
+                  <input value={u.firma} placeholder={f.klient.trim()} onChange={(e) => setU((x) => ({ ...x, firma: e.target.value }))} style={poleStyl} />
+                </div>
+              </div>
+              {aresStav && <div style={{ fontSize: 11.5, color: aresStav.ok ? C.green : C.orange, margin: "-2px 0 8px" }}>{aresStav.text}</div>}
+              <div style={{ display: "grid", gridTemplateColumns: "minmax(0,2fr) 90px minmax(0,1.3fr)", gap: 8, marginBottom: 8 }}>
+                <div><span style={popisStyl}>Ulica</span><input value={u.ulica} onChange={(e) => setU((x) => ({ ...x, ulica: e.target.value }))} style={poleStyl} /></div>
+                <div><span style={popisStyl}>PSČ</span><input value={u.psc} onChange={(e) => setU((x) => ({ ...x, psc: e.target.value }))} style={poleStyl} /></div>
+                <div><span style={popisStyl}>Mesto</span><input value={u.mesto} onChange={(e) => setU((x) => ({ ...x, mesto: e.target.value }))} style={poleStyl} /></div>
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "120px minmax(0,1fr)", gap: 8 }}>
+                <div><span style={popisStyl}>DIČ</span><input value={u.dic} onChange={(e) => setU((x) => ({ ...x, dic: e.target.value }))} style={poleStyl} /></div>
+                <div><span style={popisStyl}>E-mail — kam faktúra pôjde</span><input value={u.email} type="email" onChange={(e) => setU((x) => ({ ...x, email: e.target.value }))} style={poleStyl} /></div>
               </div>
             </div>
           )}
           {!f.klient.trim() && (
-            <div style={{ fontSize: 12, color: C.textMuted, margin: "-4px 0 10px" }}>
-              Nový klient? Napíš jeho meno — pod ním sa otvoria políčka na firmu, IČ, adresu a e-mail.
-            </div>
+            <div style={{ fontSize: 12, color: C.textDim, marginTop: 2 }}>Nový klient? Napíš meno — hneď pod ním sa otvoria údaje firmy. IČ doplní adresu samo.</div>
           )}
-          {jeNovyKlient && (
-            <div style={{ fontSize: 12, color: C.textMuted, margin: "-4px 0 8px" }}>
-              <b style={{ color: C.text }}>{f.klient.trim()}</b> je nový — údaje vyplň tu, uložia sa spolu s faktúrou.
-              Keď začne chodiť až neskôr, daj „Na ďalší balíček".
-            </div>
-          )}
-          {blokUdajov}
 
-          <div style={{ ...nadpisSekcie, marginTop: 4 }}>Položky</div>
-          <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) 58px 96px 30px", gap: 6, alignItems: "center", marginBottom: 6 }}>
-            <span style={popisStyl}>Popis — toto uvidí klient</span><span style={popisStyl}>Ks</span><span style={popisStyl}>Cena Kč</span><span />
-            <input value={f.popis} onChange={(e) => setF((s) => ({ ...s, popis: e.target.value }))} placeholder="napr. 6h Balíček" style={poleStyl} />
-            <input value={f.ks} onChange={(e) => setF((s) => ({ ...s, ks: e.target.value }))} type="number" min={1} style={poleStyl} />
-            <input value={f.cena} onChange={(e) => setF((s) => ({ ...s, cena: e.target.value }))} type="number" style={poleStyl} />
-            <button type="button" onClick={() => setPopisyPre((x) => (x === -1 ? null : -1))} title="vybrať z toho, čo už bolo fakturované"
-              style={{ ...malyTl, color: popisyPre === -1 ? C.accentLight : C.textMuted }}>▾</button>
-            {dalsie.map((d, i) => (d.klient.trim() && d.klient.trim() === f.klient.trim() ? (
-              <Fragment key={i}>
-                <input value={d.popis} onChange={(e) => setDalsie((s) => s.map((x, j) => (j === i ? { ...x, popis: e.target.value } : x)))} placeholder="popis" style={poleStyl} />
-                <input value={d.ks} onChange={(e) => setDalsie((s) => s.map((x, j) => (j === i ? { ...x, ks: e.target.value } : x)))} type="number" min={1} style={poleStyl} />
-                <input value={d.cena} onChange={(e) => setDalsie((s) => s.map((x, j) => (j === i ? { ...x, cena: e.target.value } : x)))} type="number" style={poleStyl} />
-                <button type="button" onClick={() => setDalsie((s) => s.filter((_, j) => j !== i))} title="odobrať riadok" style={malyTl}>✕</button>
-              </Fragment>
-            ) : null))}
+          <div style={nadpisSekcie}>Položky</div>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+            <thead>
+              <tr>
+                {[["Popis", "52%"], ["Ks", "64px"], ["Cena", "100px"], ["Väzba", "auto"], ["", "26px"]].map(([t, w]) => (
+                  <th key={t || "x"} style={{ textAlign: "left", fontSize: 11, color: C.textDim, fontWeight: 600, padding: "0 6px 5px", width: w }}>{t}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td style={tdStyl}><input value={f.popis} onChange={(e) => setF((s) => ({ ...s, popis: e.target.value }))} placeholder="napr. 6h Balíček" style={poleMaleStyl} /></td>
+                <td style={tdStyl}><input value={f.ks} onChange={(e) => setF((s) => ({ ...s, ks: e.target.value }))} type="number" min={1} style={poleMaleStyl} /></td>
+                <td style={tdStyl}><input value={f.cena} onChange={(e) => setF((s) => ({ ...s, cena: e.target.value }))} type="number" style={poleMaleStyl} /></td>
+                <td style={tdStyl}>
+                  {naDalsi ? (
+                    <select value={naDalsi.nazov} onChange={(e) => (e.target.value ? vyberBalicekNaDalsi(e.target.value) : setNaDalsi(null))}
+                      title="Balíček vznikne prvým tréningom a faktúra sa k nemu pripojí sama"
+                      style={{ ...chipStyl, ...chipOn, fontSize: 11, colorScheme: "dark", maxWidth: 130 }}>
+                      {!naDalsi.nazov && <option value="">na ďalší — vyber</option>}
+                      {BALICKY_NA_DALSI.map((b) => <option key={b.nazov} value={b.nazov}>na ďalší · {b.nazov}</option>)}
+                      <option value="">— zrušiť väzbu</option>
+                    </select>
+                  ) : f.balicekId ? <span style={{ ...chipStyl, ...chipOn, fontSize: 11 }}>k balíčku</span>
+                    : /úvod/i.test(f.popis) ? <span style={{ ...chipStyl, fontSize: 11 }}>úvodný</span>
+                    : <span style={{ color: C.textDim, fontSize: 12 }}>—</span>}
+                </td>
+                <td style={tdStyl} />
+              </tr>
+              {dalsie.map((d, i) => (d.klient.trim() && d.klient.trim() === f.klient.trim() ? (
+                <tr key={i}>
+                  <td style={tdStyl}><input value={d.popis} onChange={(e) => setDalsie((s) => s.map((x, j) => (j === i ? { ...x, popis: e.target.value } : x)))} placeholder="popis" style={poleMaleStyl} /></td>
+                  <td style={tdStyl}><input value={d.ks} onChange={(e) => setDalsie((s) => s.map((x, j) => (j === i ? { ...x, ks: e.target.value } : x)))} type="number" min={1} style={poleMaleStyl} /></td>
+                  <td style={tdStyl}><input value={d.cena} onChange={(e) => setDalsie((s) => s.map((x, j) => (j === i ? { ...x, cena: e.target.value } : x)))} type="number" style={poleMaleStyl} /></td>
+                  <td style={tdStyl}>{/úvod/i.test(d.popis) ? <span style={{ ...chipStyl, fontSize: 11 }}>úvodný</span> : <span style={{ color: C.textDim, fontSize: 12 }}>—</span>}</td>
+                  <td style={{ ...tdStyl, textAlign: "center" }}>
+                    <button type="button" onClick={() => setDalsie((s) => s.filter((_, j) => j !== i))} title="odobrať riadok"
+                      style={{ background: "none", border: "none", color: C.textDim, cursor: "pointer", fontSize: 13, fontFamily: "inherit" }}>✕</button>
+                  </td>
+                </tr>
+              ) : null))}
+            </tbody>
+          </table>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", margin: "8px 0 2px" }}>
+            <button type="button" disabled={!f.klient.trim()} onClick={() => setDalsie((s) => [...s, { klient: f.klient.trim(), popis: "", ks: "1", cena: "", naDoklade: false }])} style={chipStyl}>+ riadok</button>
+            {!uzMaUvodnu && (
+              <button type="button" disabled={!f.klient.trim()}
+                onClick={() => setDalsie((s) => [...s, { klient: f.klient.trim(), popis: "Úvodní trénink", ks: "1", cena: String(CENA_UVODNEHO), naDoklade: false }])}
+                style={chipStyl}>+ úvodná {CENA_UVODNEHO.toLocaleString("cs-CZ")}</button>
+            )}
+            {!f.balicekId && !naDalsi && (
+              <button type="button" disabled={!f.klient.trim() || pracujem === "na-dalsi"} onClick={() => void zapniNaDalsi(f.klient.trim())}
+                title="Platí vopred — balíček vznikne prvým tréningom a faktúra sa k nemu pripojí sama" style={chipStyl}>
+                {pracujem === "na-dalsi" ? "pripravujem…" : "+ balíček ▾"}
+              </button>
+            )}
+            <button type="button"
+              // Počet a cena z prvej položky (Dan a Monika: ten istý balíček). Popis nie — kto platí za druhého, jeho meno na doklade nechce (28. 10. 2026).
+              onClick={() => setDalsie((s) => [...s, { klient: "", popis: "", ks: f.ks || "1", cena: f.cena, naDoklade: false }])}
+              style={chipStyl}>+ za iného klienta</button>
+            {zaKohoMinule.filter((m) => !dalsie.some((d) => d.klient.trim() === m)).map((m) => (
+              <button key={m} type="button" title={`${f.klient}: platba za ${m} na staršej faktúre`}
+                onClick={() => setDalsie((s) => [...s, { klient: m, popis: "", ks: f.ks || "1", cena: f.cena, naDoklade: false }])}
+                style={{ ...chipStyl, ...chipOn }}>+ aj za {m}</button>
+            ))}
+            <button type="button" onClick={() => setPopisyPre((x) => (x === -1 ? null : -1))} style={{ ...chipStyl, ...(popisyPre === -1 ? chipOn : {}) }}>z minulých faktúr ▾</button>
           </div>
           {popisyPre === -1 && (
-            <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginBottom: 8 }}>
+            <div style={{ display: "flex", gap: 5, flexWrap: "wrap", margin: "6px 0 0" }}>
               {POPISY.map((p) => (
-                <button key={p.id} type="button"
+                <button key={p.id} type="button" title={`${p.text} — ${fmtCZK(p.cena)}`}
                   onClick={() => { setF((s) => ({ ...s, popis: p.text, cena: cenaBalicka != null ? s.cena : String(p.cena) })); setPopisyPre(null); }}
-                  title={`${p.text} — ${fmtCZK(p.cena)}`}
-                  style={{ padding: "5px 9px", borderRadius: 999, fontSize: 11.5, cursor: "pointer", border: `1px solid ${C.border}`, background: "transparent", color: C.textMuted, fontFamily: "inherit" }}>
+                  style={{ ...chipStyl, fontSize: 11.5 }}>
                   {p.text.length > 42 ? `${p.text.slice(0, 40)}…` : p.text}
                 </button>
               ))}
             </div>
           )}
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 10 }}>
-            <button type="button" onClick={() => setDalsie((s) => [...s, { klient: f.klient.trim(), popis: "", ks: "1", cena: "", naDoklade: false }])} disabled={!f.klient.trim()} style={rychlyTl}>+ riadok</button>
-            {!uzMaUvodnu && (
-              <button type="button" disabled={!f.klient.trim()}
-                onClick={() => setDalsie((s) => [...s, { klient: f.klient.trim(), popis: "Úvodní trénink", ks: "1", cena: String(CENA_UVODNEHO), naDoklade: false }])}
-                style={rychlyTl}>+ úvodná {suma(CENA_UVODNEHO)} Kč</button>
-            )}
-            {!f.balicekId && !naDalsi && (
-              <button type="button" disabled={!f.klient.trim() || pracujem === "na-dalsi"} onClick={() => void zapniNaDalsi(f.klient.trim())}
-                title="Platí vopred — balíček vznikne prvým tréningom a faktúra sa k nemu pripojí sama" style={rychlyTl}>
-                {pracujem === "na-dalsi" ? "pripravujem…" : "+ na ďalší balíček"}
-              </button>
-            )}
-          </div>
-
+          <div style={{ marginTop: 8 }} />
           {/* Faktúra, ktorá nesedí s balíčkom, musí byť VIDNO pred vystavením.
               Martinovi Vaškovi odišla na 7 790 Kč, hoci jeho předplatné stojí
               6 990 — a nikde to nebolo napísané (Jerry, 8. 10. 2026). */}
@@ -820,65 +904,6 @@ export function VydaneFaktury({ mena, treneri, predvolba, onPredvolbaSpracovana,
               </div>
             );
           })}
-          {naDalsi && (
-            <div style={{ padding: "9px 11px", borderRadius: 9, border: `1px solid ${mix(C.accent, 50)}`, background: mix(C.accent, 8), marginBottom: 10 }}>
-              <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginBottom: 6 }}>
-                <b style={{ fontSize: 12.5, color: C.text }}>Na ďalší balíček</b>
-                <select value={naDalsi.nazov} onChange={(e) => vyberBalicekNaDalsi(e.target.value)} style={{ ...poleStyl, width: "auto", colorScheme: "dark" }}>
-                  {!naDalsi.nazov && <option value="">vyber balíček</option>}
-                  {BALICKY_NA_DALSI.map((s) => <option key={s.nazov} value={s.nazov}>{s.nazov}</option>)}
-                </select>
-                <button type="button" onClick={() => setNaDalsi(null)} style={{ ...odkazStyl, color: C.textMuted }}>zrušiť</button>
-              </div>
-              <div style={{ fontSize: 12, color: C.textMuted }}>
-                {naDalsi.prvyTrening
-                  ? <>Balíček vznikne prvým tréningom: <b style={{ color: C.text }}>{terminSlovom(naDalsi.prvyTrening)}</b>. </>
-                  : "Ďalší tréning v kalendári zatiaľ nie je, balíček vznikne, keď príde. "}
-                Vznikne podľa tejto faktúry a faktúra sa k nemu pripojí sama. Dátum na doklade nebude, takže presun tréningu nič nepokazí.
-              </div>
-              {naDalsi.uzCaka && <div style={{ fontSize: 12, color: C.orange, marginTop: 5 }}>Na ďalší balíček už čaká faktúra {naDalsi.uzCaka}. Táto by čakala na balíček po ňom.</div>}
-            </div>
-          )}
-
-          <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", marginBottom: 10 }}>
-            <button
-              type="button"
-              // Počet a cena sa predvyplnia z prvej položky — pri Danovi a
-              // Monike je to ten istý balíček za tú istú cenu.
-              // Popis sa NEpredvypĺňa (28. 10. 2026): kto platí za druhého na
-              // firmu, jeho meno na doklade nechce. Popis sa dá klepnúť z ponuky.
-              onClick={() => setDalsie((s) => [...s, { klient: "", popis: "", ks: f.ks || "1", cena: f.cena, naDoklade: false }])}
-              style={{ padding: "6px 11px", borderRadius: 8, fontSize: 12, cursor: "pointer", border: `1px solid ${C.border}`, background: "transparent", color: C.textMuted, fontFamily: "inherit" }}
-            >
-              + za iného klienta
-            </button>
-            {/*
-              ZA KOHO PLATIL MINULE — návrh z jeho starších faktúr, nie trvalá
-              väzba. Jerry, 29. 10. 2026: „čo keď sa jedného dňa rozídu — túto
-              väzbu budeme musieť ničiť." Väzba žije na faktúre; keď za Lindu
-              platiť prestane, na ďalšej faktúre jednoducho nebude.
-            */}
-            {zaKohoMinule.filter((m) => !dalsie.some((d) => d.klient.trim() === m)).map((m) => (
-              <button
-                key={m} type="button"
-                onClick={() => setDalsie((s) => [...s, { klient: m, popis: "", ks: f.ks || "1", cena: f.cena, naDoklade: false }])}
-                title={`${f.klient}: platba za ${m} na staršej faktúre`}
-                style={{ padding: "6px 11px", borderRadius: 999, fontSize: 12, cursor: "pointer", border: `1px solid ${C.accent}`, background: mix(C.accent, 10), color: C.accentLight, fontFamily: "inherit" }}
-              >
-                + aj za {m} (ako minule)
-              </button>
-            ))}
-            {dalsie.some((d) => d.klient.trim() !== f.klient.trim()) && (
-              <span style={{ fontSize: 12.5, color: C.textMuted }}>
-                spolu na faktúre <b style={{ fontSize: 15, color: C.text }}>{suma(
-                  (Number(f.ks) || 0) * (Number(f.cena) || 0)
-                  + dalsie.reduce((n, d) => n + (Number(d.ks) || 0) * (Number(d.cena) || 0), 0),
-                )} Kč</b>
-                <span style={{ color: C.textDim }}> · platba sa potom rozdelí každému zvlášť</span>
-              </span>
-            )}
-          </div>
-
           {/* DLH, KTORÝ NA FAKTÚRE NIE JE (Jerry, 29. 10. 2026: „faktúra by
               mi mala sama navrhnúť, že je tam dlh 100 Kč, a spýtať sa").
               Pýta sa za všetkých klientov na faktúre — pridaním Lindy pribudne
@@ -902,8 +927,8 @@ export function VydaneFaktury({ mena, treneri, predvolba, onPredvolbaSpracovana,
             </div>
           )}
 
-          <span style={popisStyl}>Poznámka pod položkou (nepovinné)</span>
-          <input value={f.poznamka} onChange={(e) => setF((s) => ({ ...s, poznamka: e.target.value }))} style={{ ...poleStyl, marginBottom: 10 }} />
+          <div style={nadpisSekcie}>Pod položky (nepovinné)</div>
+          <input value={f.poznamka} onChange={(e) => setF((s) => ({ ...s, poznamka: e.target.value }))} placeholder="napr. „Úhrada vopred, tréningy od února 2027“" style={poleStyl} />
 
           {dalsieFirmy.length > 0 && (
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", marginBottom: 10 }}>
@@ -931,21 +956,28 @@ export function VydaneFaktury({ mena, treneri, predvolba, onPredvolbaSpracovana,
             </div>
           )}
 
-          <button
-            type="button"
-            onClick={() => void vystav()}
-            disabled={pracujem === "vystav" || !f.klient || f.popis.trim().length < 3 || !(Number(f.cena) > 0) || (!!naDalsi && !naDalsi.nazov)}
-            style={{
-              padding: "9px 16px", borderRadius: 9, fontSize: 13.5, fontWeight: 600,
-              cursor: pracujem === "vystav" ? "default" : "pointer",
-              border: `1px solid ${C.accent}`, background: mix(C.accent, 16), color: C.accentLight,
-              opacity: !f.klient || f.popis.trim().length < 3 || !(Number(f.cena) > 0) ? 0.5 : 1,
-            }}
-          >
-            {pracujem === "vystav" ? "vystavujem…" : `Vystaviť ${suma(polozkyNahladu.reduce((a, p) => a + p.ks * p.cena, 0))} Kč`}
-          </button>
-          {/* Hláška priamo pri tlačidle — hore nad dlhým formulárom ju nebolo
-              vidno a klik sa zopakoval (dve rovnaké faktúry Danovi, 11. 10.). */}
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 14, gap: 10, flexWrap: "wrap" }}>
+            <span style={{ fontSize: 12, color: C.textMuted, flex: "1 1 220px" }}>
+              {[
+                naDalsi ? (naDalsi.prvyTrening ? `Balíček vznikne prvým tréningom (${terminSlovom(naDalsi.prvyTrening)})` : "Balíček vznikne prvým tréningom") : "",
+                u.email.trim() ? `e-mail ${u.email.trim()}` : f.klient.trim() ? "bez e-mailu" : "",
+              ].filter(Boolean).join(" · ")}
+              {naDalsi?.uzCaka && <span style={{ display: "block", color: C.orange }}>Na ďalší balíček už čaká faktúra {naDalsi.uzCaka} — táto by čakala na balíček po ňom.</span>}
+            </span>
+            <button
+              type="button"
+              onClick={() => void vystav()}
+              disabled={pracujem === "vystav" || !f.klient || f.popis.trim().length < 3 || !(Number(f.cena) > 0) || (!!naDalsi && !naDalsi.nazov)}
+              style={{
+                padding: "9px 16px", borderRadius: 10, fontSize: 13.5, fontWeight: 700, fontFamily: "inherit",
+                cursor: pracujem === "vystav" ? "default" : "pointer",
+                border: `1px solid ${C.accent}`, background: mix(C.accent, 20), color: C.accentLight,
+                opacity: !f.klient || f.popis.trim().length < 3 || !(Number(f.cena) > 0) ? 0.5 : 1,
+              }}
+            >
+              {pracujem === "vystav" ? "vystavujem…" : `Vystaviť ${suma(polozkyNahladu.reduce((a, p) => a + p.ks * p.cena, 0))} Kč`}
+            </button>
+          </div>
           {(chyba || hlaska) && (
             <div style={{ marginTop: 8, fontSize: 12.5, color: chyba ? C.red : C.green }}>{chyba || hlaska}</div>
           )}

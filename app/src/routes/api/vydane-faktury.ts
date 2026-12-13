@@ -27,6 +27,7 @@ import { verejnyOdkaz } from "../../lib/psb/verejnyOdkaz";
 import { polozkyDlhovMien } from "../../lib/psb/dlhyMien.server";
 import { odlozOdberatela } from "../../lib/psb/odberatelOdlozenie.server";
 import { kanonickyTvarKlienta } from "../../lib/psb/nahodTrening.server";
+import { jePlatneIco, udajeZAres } from "../../lib/psb/ares";
 
 /**
  * VYDANÉ FAKTÚRY.
@@ -500,6 +501,23 @@ export const Route = createFileRoute("/api/vydane-faktury")({
             if (!id) return Response.json({ ok: false, error: "Chýba kontakt." }, { status: 400 });
             await DB.prepare("UPDATE fakturacne_kontakty SET odlozene_at = ?2 WHERE id = ?1").bind(id, teraz()).run();
             return Response.json({ ok: true });
+          }
+
+          // IČ → firma a adresa z verejného registra ARES (13. 12. 2026).
+          if (b.akcia === "ares") {
+            const ico = String(b.ico || "").replace(/\s/g, "");
+            if (!jePlatneIco(ico)) return Response.json({ ok: false, error: "IČ nemá 8 číslic alebo nesedí jeho kontrolná číslica." });
+            try {
+              const r = await fetch(`https://ares.gov.cz/ekonomicke-subjekty-v-be/rest/ekonomicke-subjekty/${ico}`, { headers: { accept: "application/json" } });
+              const t = await r.text();
+              let j: unknown = null;
+              try { j = JSON.parse(t); } catch { /* nižšie */ }
+              const u = udajeZAres(j as Parameters<typeof udajeZAres>[0]);
+              if (!u) return Response.json({ ok: false, error: r.status === 404 ? `IČ ${ico} v registri ARES nie je.` : `ARES neodpovedal (${r.status}): ${t.slice(0, 200)}` });
+              return Response.json({ ok: true, udaje: u });
+            } catch (e) {
+              return Response.json({ ok: false, error: `ARES sa nedá zavolať: ${String((e as Error)?.message || e)}` });
+            }
           }
 
           /**
