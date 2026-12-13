@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 
 import { fmtCZK, fmtDMY } from "../../lib/psb/format";
 import { sediSucet, type Faktura } from "../../lib/psb/faktura";
+import { jeZlavaKPolozke } from "../../lib/psb/fakturaRiadky";
 import { platbaKDokladu, type PlatbaBtc } from "../../lib/psb/btcKFakture";
 import { rychleVolby } from "../../lib/psb/kategorieRychle";
 import { C, mix, S } from "../../lib/psb/theme";
@@ -108,8 +109,18 @@ export function FakturyNahlad({
     const f = faktury[fi];
     onZmena(fi, { ...f, polozky: f.polozky.map((p, i) => (i === pi ? { ...p, ...zmena } : p)) });
   };
+  /**
+   * ZĽAVA K TOVARU SA NEMAŽE BEZ OTÁZKY (13. 12. 2026, Alza 4043616328).
+   * Jerry v náhľade vykrížikoval tri riadky „Nehmotný produkt“ — doprava ±69
+   * sa vynulovala, ale „Sleva 10 % k položce“ (−35,90 Kč) boli skutočné
+   * peniaze: doklad stál 1 008 namiesto 972 Kč a nespároval sa s platbou
+   * kartou. Rovnaká otázka je pri uloženom doklade (`FakturyUctenka`).
+   */
   const zmazPolozku = (fi: number, pi: number) => {
     const f = faktury[fi];
+    const p = f.polozky[pi];
+    if (p && jeZlavaKPolozke(p.nazov)
+      && !confirm(`„${p.nazov}“ je zľava k tovaru — zmazaním bude nákup o ${fmtCZK(Math.abs(p.cena))} drahší a faktúra sa nespáruje s platbou. Zmazať?`)) return;
     onZmena(fi, { ...f, polozky: f.polozky.filter((_, i) => i !== pi) });
   };
   const pridajPolozku = (fi: number) => {
