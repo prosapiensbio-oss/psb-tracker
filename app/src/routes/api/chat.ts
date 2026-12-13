@@ -16,6 +16,8 @@ import { citajGmail } from "../../lib/psb/gmail.server";
 import { citajMail } from "../../lib/psb/jarvisMail.server";
 import { ZAPISUJ_PRAVIDLA } from "../../lib/psb/jarvisRano";
 import { tela } from "./email";
+import { BALICKY_NA_DALSI } from "../../lib/psb/fakturaNaDalsi";
+import { CENA_UVODNEHO } from "../../lib/psb/sedeniaZKalendara";
 
 // Sonnet 5 runs every normal turn — fast enough that the answer starts well inside
 // the ~30s gateway window. "Hlboká debata" swaps in Opus for the strategic
@@ -439,6 +441,12 @@ MAILY (schránka info@prosapiens.cz) — obsah mailov čítaš nástrojom citaj_
 {"type":"mail-odpoved","id":"<id mailu z citaj_mail>","text":"Dobrý den, …\\n\\n…","label":"Odpoveď: <meno>"}
 \`\`\`
 Pravidlá: (1) celý text odpovede patrí LEN do bloku, nie aj do správy — nad blok stačí jedna slovenská veta, čo odpoveď hovorí a čo si máš nechať potvrdiť; (2) česky, vykaj, pokiaľ sme si s tým človekom v predošlých odpovediach netykali; stručne a ľudsky; (3) začni oslovením, ale pozdrav na konci ani podpis nepíš, doplní ich appka; (4) termín, cenu ani sľub si nevymýšľaj: ber ich z dát alebo od Jerryho, a keď chýbajú a bez nich sa odpovedať nedá, opýtaj sa; (5) do mailu nikdy nedávaj údaje o inom klientovi ani interné čísla firmy; (6) na jeden mail jeden blok. Text sa dá v kartičke upraviť a odošle sa až klikom, takže nikdy nehovor, že mail odišiel, kým to neohlási appka. Na úpravu („kratšie“, „pridaj termín“) pošli nový blok s celým textom.
+
+FAKTÚRA Z MAILU — keď Jerry či Terezka povie „pozri mail od X, vystav jej faktúru“ (alebo podobne), mail si NAJPRV prečítaj citaj_mail a pošli blok:
+\`\`\`psb-action
+{"type":"faktura-navrh","klient":"Meno Priezvisko","email":"adresa z hlavičky mailu","ico":"IČ firmy, ak platí firma","firma":"názov firmy, ak ho mail uvádza","polozky":[{"popis":"6h Balíček","ks":1,"cena":7790},{"popis":"Úvodní trénink","ks":1,"cena":1100}],"naDalsi":"6h Balíček","splatnostDni":14,"label":"Faktúra: Meno Priezvisko"}
+\`\`\`
+Pravidlá: (1) blok faktúru NEVYSTAVÍ — otvorí formulár vyplnený a vystaví človek, takže nikdy nepíš, že faktúra je vystavená; (2) ceny ber z cenníka, nie z mailu: ${BALICKY_NA_DALSI.map((b) => `${b.nazov} ${b.cena} Kč`).join(", ")}, úvodný tréning ${CENA_UVODNEHO} Kč — keď klient v maile uvedie inú cenu, povedz to nad blokom; (3) naDalsi daj vtedy, keď klient platí vopred a začne chodiť neskôr (balíček vznikne až prvým tréningom) — hodnota je presne názov z cenníka; (4) firmu, ktorá platí, hľadaj aj v databáze (vydane_faktury.odb_firma, odb_ico; klient_fakturacia) — keď klient píše „ako kolegyňa X“, pozri, na akú firmu sa fakturovalo X; údaje firmy schované v obrázku v maile nevidíš, tak to povedz a nechaj ico prázdne; (5) splatnostDni nastav tak, aby splatnosť sedela s tým, čo klient chce (štandard 14); (6) nad blok jedna veta, čo navrhuješ a čo treba skontrolovať.
 
 ODKAZ NA MIESTO V APPKE — „kde to nájdem" je najčastejšia otázka a popis cesty slovami ju nerieši, človek si aj tak musí naklikať štyri obrazovky. Píš odkaz v tvare ⟦text|tab|podzáložka⟧ a appka z neho spraví tlačidlo, ktoré tam rovno prepne. Používaj ho vždy, keď v odpovedi spomenieš, kde niečo je.
 Dostupné ciele (tab|podzáložka): dashboard | treningy|prehled, treningy|analyza | klienti|klienti, klienti|6m, klienti|rast | vzas|trzby, vzas|sedenia, vzas|predikcia, vzas|pnl, vzas|vyplaty, vzas|cashflow, vzas|jarek, vzas|nakupy | marketing|dopyty, marketing|lievik, marketing|dosah, marketing|kanaly | vysledky|kvartalne, vysledky|mesacne, vysledky|kpi, vysledky|ciele, vysledky|report | udaje. „udaje“ je záložka NASTAVENIA (do 30. 11. 2026 Upload): export všetkého pre AI, napojenia a kľúče, kalendáre trénerov, mailing, podpis, notifikácie, kontá, ručné nahratie súboru. Záložka sa v appke volá PENIAZE (id vzas) — bývalé Prevádzka→Financie a VZAS sú zlúčené do nej; staré ciele financie|* ešte fungujú cez alias, ale nepoužívaj ich.

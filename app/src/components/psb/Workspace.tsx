@@ -561,7 +561,13 @@ export function Workspace({ clients, mena, ktoSom, data, kalUdalosti, buduceTren
   useEffect(() => {
     if (!otvorKartu) return;
     const idx = zive.findIndex((x) => idKarty(x) === otvorKartu);
-    if (idx >= 0) setI(idx);
+    // Karta, ktorá sa ešte nenačítala (Faktúry čakajú na dáta), žiadosť nezhasne —
+    // inak odkaz klikom hneď po štarte ticho ostal na prvej karte.
+    if (idx < 0) {
+      const t = setTimeout(() => onKartaOtvorena?.(), 5000);
+      return () => clearTimeout(t);
+    }
+    setI(idx);
     onKartaOtvorena?.();
   }, [otvorKartu, zive, idKarty, onKartaOtvorena, setI]);
   const kdeSom = k ? idKarty(k) : "";

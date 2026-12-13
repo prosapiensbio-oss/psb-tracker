@@ -64,6 +64,7 @@ import { odlozeneOd, stavRezervnehoUctu } from "../../lib/psb/rezervaOdlozenie";
 import { BetaPruh } from "./BetaPruh";
 import { Workspace } from "./Workspace";
 import type { FakturaPredvolba } from "./VydaneFaktury";
+import { UDALOST_NAVRHU, type FakturaNavrh } from "../../lib/psb/fakturaNavrh";
 import { Prechod } from "./Prechod";
 import { buildAiContext } from "../../lib/psb/aiContext";
 import { bezAktivnehoBalicka, treningyZObochZdrojov, vMinuseKlienta } from "../../lib/psb/bezBalicka";
@@ -505,6 +506,18 @@ export function PSBApp() {
    * nemusel nič prepisovať.
    */
   const [fakturaPredvolba, setFakturaPredvolba] = useState<FakturaPredvolba | null>(null);
+  // Návrh faktúry z Jarvisa (13. 12. 2026): kartička v rozhovore o Workspace
+  // nevie, pošle udalosť a tu sa z nej stane predvoľba formulára.
+  useEffect(() => {
+    const naNavrh = (e: Event) => {
+      const n = (e as CustomEvent<FakturaNavrh>).detail;
+      if (!n?.klient) return;
+      setFakturaPredvolba({ klient: n.klient, popis: "", cena: 0, navrh: n });
+      setActive("workspace");
+    };
+    window.addEventListener(UDALOST_NAVRHU, naNavrh);
+    return () => window.removeEventListener(UDALOST_NAVRHU, naNavrh);
+  }, []);
   /**
    * Meno klienta, ktorému sa ide písať — z karty „Balíček dojde".
    *
@@ -775,6 +788,11 @@ export function PSBApp() {
     }
     // „workspace|email" — notifikácia o novej pošte otvorí kartu Email
     // (nie krok kopy; Email je karta, rovnako ako Dozor reklám).
+    if (tab === "workspace" && sub === "faktury") {
+      setActive("workspace");
+      setWorkspaceKartu("faktury");
+      return;
+    }
     if (tab === "workspace" && sub === "email") {
       setActive("workspace");
       setWorkspaceKartu("email");

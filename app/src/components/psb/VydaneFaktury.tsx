@@ -1,6 +1,9 @@
 import { VyberMena } from "./VyberMena";
 import { CENA_UVODNEHO } from "../../lib/psb/sedeniaZKalendara";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { rozdelPolozky, type FakturaNavrh } from "../../lib/psb/fakturaNavrh";
+import { jeBeta } from "../../lib/psb/beta";
+import { NahladFaktury } from "./NahladFaktury";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { oznam } from "../../lib/psb/obnovaSignal";
 import { C, mix } from "../../lib/psb/theme";
@@ -60,7 +63,7 @@ type Udaje = {
 };
 
 /** `dlh`: suma je to, čo klient na balíček dlží (`fakturaZBalicka`), nie jeho cena. */
-export type FakturaPredvolba = { klient: string; popis: string; cena: number; balicekId?: string; dlh?: boolean; naDalsi?: boolean };
+export type FakturaPredvolba = { klient: string; popis: string; cena: number; balicekId?: string; dlh?: boolean; naDalsi?: boolean; navrh?: FakturaNavrh };
 
 const PRAZDNE_UDAJE: Omit<Udaje, "klient"> = {
   stat: "Česká republika", firma: "", ico: "", dic: "", ulica: "", psc: "", mesto: "",
@@ -130,6 +133,8 @@ export function VydaneFaktury({ mena, treneri, predvolba, onPredvolbaSpracovana,
   const [hlaska, setHlaska] = useState("");
   const [pracujem, setPracujem] = useState("");
   const [otvorenaNova, setOtvorenaNova] = useState(false);
+  /** Pod menom klienta stoja štyri firmy; zvyšok na klik (návrh B, 13. 12. 2026). */
+  const [vsetkyFirmy, setVsetkyFirmy] = useState(false);
   /** Faktúra, ku ktorej je otvorené okno SMS (id). */
   const [smsK, setSmsK] = useState<string | null>(null);
   /**
@@ -218,8 +223,34 @@ export function VydaneFaktury({ mena, treneri, predvolba, onPredvolbaSpracovana,
     setNaDalsi((n) => n && { ...n, nazov });
   };
 
+  /** Firma a e-mail z Jarvisovho návrhu — nalejú sa, až keď formulár načíta údaje klienta. */
+  const navrhUdajov = useRef<FakturaNavrh | null>(null);
   useEffect(() => {
-    if (!predvolba) return;
+    const n = predvolba?.navrh;
+    if (!n) return;
+    const { hlavna, dalsie: ine } = rozdelPolozky(n);
+    navrhUdajov.current = n;
+    setNaDalsi(null);
+    setF((s) => ({
+      ...s, klient: n.klient, popis: hlavna.popis, ks: String(hlavna.ks), cena: String(hlavna.cena),
+      vystavene: dnes(), balicekId: "", poznamka: n.poznamka || "",
+      splatnostDni: String(n.splatnostDni || SPLATNOST_DNI),
+    }));
+    setDalsie(ine.map((p) => ({ klient: n.klient, popis: p.popis, ks: String(p.ks), cena: String(p.cena), naDoklade: false })));
+    setCenaBalicka(null); setCenaZDlhu(false);
+    setOtvorenaNova(true);
+    onPredvolbaSpracovana?.();
+    if (n.naDalsi) void (async () => {
+      await zapniNaDalsi(n.klient);
+      // Server navrhne balíček podľa histórie; platí ten, ktorý vyčítal Jarvis z mailu.
+      setNaDalsi((x) => x && { ...x, nazov: n.naDalsi! });
+      setCenaBalicka(BALICKY_NA_DALSI.find((b) => b.nazov === n.naDalsi)?.cena ?? null);
+      setF((s) => ({ ...s, popis: hlavna.popis, ks: String(hlavna.ks), cena: String(hlavna.cena) }));
+    })();
+  }, [predvolba, onPredvolbaSpracovana, zapniNaDalsi]);
+
+  useEffect(() => {
+    if (!predvolba || predvolba.navrh) return;
     setNaDalsi(null);
     setF((s) => ({
       ...s, klient: predvolba.klient, popis: predvolba.popis,
@@ -282,8 +313,26 @@ export function VydaneFaktury({ mena, treneri, predvolba, onPredvolbaSpracovana,
   const vybrana = dalsieFirmy.find((o) => o.id === odberatelId) || null;
   useEffect(() => { setOdberatelId(""); setNaDalsi(null); }, [f.klient]);
   useEffect(() => {
-    setU(udajeKlienta ? { ...PRAZDNE_UDAJE, ...udajeKlienta } : PRAZDNE_UDAJE);
+    const zaklad = udajeKlienta ? { ...PRAZDNE_UDAJE, ...udajeKlienta } : PRAZDNE_UDAJE;
+    const n = navrhUdajov.current;
+    if (n && n.klient === f.klient) {
+      navrhUdajov.current = null;
+      const firma = n.ico ? znameFirmy.find((x) => x.ico === n.ico) : undefined;
+      const zNavrhu = {
+        ...zaklad,
+        ...(n.email && !zaklad.email ? { email: n.email } : {}),
+        ...(firma ? { firma: firma.firma, ico: firma.ico, dic: firma.dic, ulica: firma.ulica, psc: firma.psc, mesto: firma.mesto, stat: firma.stat || zaklad.stat }
+          : n.ico && !zaklad.ico ? { ico: n.ico, firma: n.firma || zaklad.firma } : {}),
+      };
+      setU(zNavrhu);
+      // Čo prišlo z návrhu, treba vidieť a uložiť — formulár údajov sa otvorí.
+      setUpravujemUdaje(JSON.stringify(zNavrhu) !== JSON.stringify(zaklad) || !udajeKlienta);
+      return;
+    }
+    setU(zaklad);
     setUpravujemUdaje(!udajeKlienta && !!f.klient);
+    // znameFirmy sa mení s klientom; návrh sa číta len raz.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [udajeKlienta, f.klient]);
 
   const posli = async (telo: Record<string, unknown>, znacka: string) => {
@@ -366,7 +415,19 @@ export function VydaneFaktury({ mena, treneri, predvolba, onPredvolbaSpracovana,
   const tentoRok = zive.filter((r) => r.vystavene.startsWith(String(new Date().getFullYear())));
   const celkomRok = tentoRok.reduce((a, r) => a + r.celkom_czk, 0);
 
+  /** Rozpísané fakturačné údaje sa pred vystavením uložia — inak by doklad vyšiel bez firmy, ktorú náhľad ukazoval. */
+  const udajeRozpisane = upravujemUdaje && !!f.klient.trim()
+    && JSON.stringify(u) !== JSON.stringify(udajeKlienta ? { ...PRAZDNE_UDAJE, ...udajeKlienta } : PRAZDNE_UDAJE)
+    && !!(u.firma.trim() || u.ico.trim() || u.email.trim() || u.ulica.trim());
   const vystav = async (potvrdDuplicitu = false) => {
+    if (udajeRozpisane && !potvrdDuplicitu) {
+      const ok = await posli({
+        akcia: "udaje", klient: f.klient, ...u, dalsieMaily: u.dalsie_maily,
+        osTitul: u.os_titul, osMeno: u.os_meno, osPriezvisko: u.os_priezvisko, osMobil: u.os_mobil,
+      }, "vystav");
+      if (!ok) return;
+      setUpravujemUdaje(false);
+    }
     const j = await posli({
       potvrdDuplicitu,
       akcia: "vystav", klient: f.klient, popis: f.popis, ks: Number(f.ks) || 1,
@@ -438,6 +499,28 @@ export function VydaneFaktury({ mena, treneri, predvolba, onPredvolbaSpracovana,
     }
   };
 
+  const beta = jeBeta();
+  /** Firma z tých, na ktoré už PSB fakturuje — doplní a hneď uloží údaje klienta. */
+  const vyberFirmu = async (x: (typeof znameFirmy)[number]) => {
+    const nove = { ...u, firma: x.firma, ico: x.ico, dic: x.dic, ulica: x.ulica, psc: x.psc, mesto: x.mesto, stat: x.stat || u.stat };
+    setU(nove);
+    const j = await posli({
+      akcia: "udaje", klient: f.klient, ...nove, dalsieMaily: nove.dalsie_maily,
+      osTitul: nove.os_titul, osMeno: nove.os_meno, osPriezvisko: nove.os_priezvisko, osMobil: nove.os_mobil,
+    }, "udaje");
+    if (j) setHlaska(`Platí ${x.firma} — údaje uložené k ${f.klient}.${u.email ? "" : " Doplň ešte e-mail, kam faktúra pôjde."}`);
+    if (j && !u.email) setUpravujemUdaje(true);
+  };
+  const otvorInuFirmu = () => {
+    setU((x) => ({ ...x, firma: "", ico: "", dic: "", ulica: "", psc: "", mesto: "" }));
+    setUpravujemUdaje(true);
+    setTimeout(() => document.getElementById("faktura-udaje")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+  };
+  const polozkyNahladu = [
+    { popis: f.popis, ks: Number(f.ks) || 0, cena: Number(f.cena) || 0, meno: "" },
+    ...dalsie.map((d) => ({ popis: d.popis || f.popis, ks: Number(d.ks) || 0, cena: Number(d.cena) || 0, meno: d.naDoklade && d.klient.trim() !== f.klient.trim() ? d.klient.trim() : "" })),
+  ];
+
   const ulozUdaje = async () => {
     const j = await posli({
       akcia: "udaje", klient: f.klient, ...u, dalsieMaily: u.dalsie_maily,
@@ -483,6 +566,9 @@ export function VydaneFaktury({ mena, treneri, predvolba, onPredvolbaSpracovana,
         {otvorenaNova ? "zavrieť" : "+ Nová faktúra"}
       </button>
 
+      {/* B — doklad naživo vedľa formulára (Jerry, 13. 12. 2026: „vyhráva B"). Zatiaľ v bete. */}
+      <div style={beta && otvorenaNova ? { display: "flex", gap: 16, alignItems: "flex-start", flexWrap: "wrap" } : undefined}>
+      <div style={beta && otvorenaNova ? { flex: "1 1 480px", minWidth: 0 } : undefined}>
       {otvorenaNova && (
         <div style={{ padding: 12, borderRadius: 11, border: `1px solid ${C.border}`, background: mix(C.card, 60), marginBottom: 14 }}>
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 10 }}>
@@ -501,6 +587,38 @@ export function VydaneFaktury({ mena, treneri, predvolba, onPredvolbaSpracovana,
           {/* NOVÝ KLIENT NIE JE CHYBA (Jerry, 13. 12. 2026, Tereza Mikšíková):
               platila vopred, začne až vo februári a v Kokpite ešte nebola —
               oranžové pole vyzeralo, že faktúru vystaviť nejde. */}
+          {beta && f.klient.trim() && (
+            <div style={{ margin: "-2px 0 10px" }}>
+              <span style={popisStyl}>Platí</span>
+              <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
+                <span style={{ padding: "5px 10px", borderRadius: 999, fontSize: 11.5, border: `1px solid ${!u.ico.trim() ? C.accent : C.border}`, background: !u.ico.trim() ? mix(C.accent, 14) : "transparent", color: !u.ico.trim() ? C.accentLight : C.textDim }}
+                  title="Bez IČ — na doklade bude meno klienta">{u.ico.trim() ? "osobne" : `${f.klient.trim()} osobne`}</span>
+                {u.ico.trim() && !znameFirmy.some((x) => x.ico === u.ico.trim()) && (
+                  <span style={{ padding: "5px 10px", borderRadius: 999, fontSize: 11.5, border: `1px solid ${C.accent}`, background: mix(C.accent, 14), color: C.accentLight }}>{u.firma || "firma"} · IČ {u.ico}</span>
+                )}
+                {znameFirmy.filter((x, i) => vsetkyFirmy || i < 4 || u.ico.trim() === x.ico).map((x) => {
+                  const on = u.ico.trim() === x.ico;
+                  return (
+                    <button key={x.ico} type="button" disabled={pracujem === "udaje" || on} onClick={() => void vyberFirmu(x)}
+                      title={`${x.firma} · IČ ${x.ico} · ${[x.ulica, x.psc, x.mesto].filter(Boolean).join(", ")} — ako pri ${x.od}`}
+                      style={{ padding: "5px 10px", borderRadius: 999, fontSize: 11.5, cursor: on ? "default" : "pointer", fontFamily: "inherit", border: `1px solid ${on ? C.accent : C.border}`, background: on ? mix(C.accent, 14) : "transparent", color: on ? C.accentLight : C.textMuted }}>
+                      {x.firma.length > 34 ? `${x.firma.slice(0, 32)}…` : x.firma} <span style={{ color: C.textDim }}>· ako {x.od}</span>
+                    </button>
+                  );
+                })}
+                {!vsetkyFirmy && znameFirmy.length > 4 && (
+                  <button type="button" onClick={() => setVsetkyFirmy(true)}
+                    style={{ padding: "5px 10px", borderRadius: 999, fontSize: 11.5, cursor: "pointer", fontFamily: "inherit", border: `1px solid ${C.border}`, background: "transparent", color: C.textMuted }}>
+                    ďalšie firmy ({znameFirmy.length - 4})
+                  </button>
+                )}
+                <button type="button" onClick={otvorInuFirmu}
+                  style={{ padding: "5px 10px", borderRadius: 999, fontSize: 11.5, cursor: "pointer", fontFamily: "inherit", border: `1px dashed ${C.border}`, background: "transparent", color: C.textMuted }}>
+                  + nová firma…
+                </button>
+              </div>
+            </div>
+          )}
           {jeNovyKlient && (
             <div style={{ fontSize: 12, color: C.textMuted, margin: "-4px 0 10px" }}>
               <b style={{ color: C.text }}>{f.klient.trim()}</b> v Kokpite ešte nie je — faktúru vystavíš aj tak.
@@ -774,7 +892,7 @@ export function VydaneFaktury({ mena, treneri, predvolba, onPredvolbaSpracovana,
       )}
 
       {f.klient && (
-        <div style={{
+        <div id="faktura-udaje" style={{
           padding: 12, borderRadius: 11, marginBottom: 14,
           border: `1px solid ${udajeKlienta ? C.border : mix(C.orange, 55)}`,
           background: udajeKlienta ? undefined : C.orangeBg,
@@ -800,7 +918,7 @@ export function VydaneFaktury({ mena, treneri, predvolba, onPredvolbaSpracovana,
           )}
           {upravujemUdaje && (
             <>
-              {!u.ico.trim() && znameFirmy.length > 0 && (
+              {!beta && !u.ico.trim() && znameFirmy.length > 0 && (
                 <div style={{ marginBottom: 10 }}>
                   <span style={popisStyl}>Platí firma, na ktorú už fakturuješ? Klepni a údaje sa doplnia</span>
                   <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
@@ -852,6 +970,24 @@ export function VydaneFaktury({ mena, treneri, predvolba, onPredvolbaSpracovana,
           )}
         </div>
       )}
+      </div>
+      {beta && otvorenaNova && (
+        <div style={{ flex: "1 1 360px", minWidth: 0, position: "sticky", top: 8 }}>
+          <NahladFaktury
+            klient={f.klient.trim()}
+            odberatel={vybrana ? { firma: vybrana.firma, ico: vybrana.ico, dic: vybrana.dic, ulica: vybrana.ulica, psc: vybrana.psc, mesto: vybrana.mesto, stat: vybrana.stat, email: u.email }
+              : { firma: u.firma, ico: u.ico, dic: u.dic, ulica: u.ulica, psc: u.psc, mesto: u.mesto, stat: u.stat, email: u.email }}
+            vystavene={f.vystavene}
+            splatnost={splatnostZ(f.vystavene, Number(f.splatnostDni) || SPLATNOST_DNI)}
+            polozky={polozkyNahladu}
+            poznamka={f.poznamka}
+            naDalsi={naDalsi?.nazov || ""}
+            cenaBalicka={cenaBalicka}
+            neulozene={udajeRozpisane}
+          />
+        </div>
+      )}
+      </div>
 
       {mail && (
         <div style={{ padding: 12, borderRadius: 11, border: `1px solid ${mix(C.green, 45)}`, background: mix(C.green, 6), marginBottom: 14 }}>

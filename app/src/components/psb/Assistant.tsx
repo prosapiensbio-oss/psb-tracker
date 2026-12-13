@@ -13,6 +13,8 @@ import {
 } from "../../lib/psb/client";
 import { C, mix } from "../../lib/psb/theme";
 import { MailNavrh } from "./MailNavrh";
+import { FakturaNavrhKarta } from "./FakturaNavrhKarta";
+import { fakturaNavrhZBloku, type FakturaNavrh } from "../../lib/psb/fakturaNavrh";
 import { HlasTlacidlo } from "./HlasTlacidlo";
 import { JARVIS_RANO_NAOSTRO, RANO, jeMenovany, klientInfo } from "../../lib/psb/jarvisRano";
 import type { Actions } from "./App";
@@ -23,7 +25,7 @@ import * as Sk from "../../lib/psb/sklonovanie";
 import { kampanCelaZBloku, kontrolaKampane, popisKampane, zalozCeluKampan, type KampanCela } from "../../lib/psb/kampanCela";
 
 type ParsedAction = {
-  type: "ack-anomaly" | "unack-anomaly" | "set-override" | "zapis-zaver" | "vyhodnot-zaver" | "novy-ciel" | "kronika" | "odloz-anomaliu" | "uprav-pnl" | "zarad-pohyby" | "mkt-znacka" | "spusti-kampan" | "zastav-kampan" | "naplanuj-obsah" | "uloz-plan" | "reklama-rozpocet" | "reklama-cielenie" | "reklama-nova" | "reklama-stav" | "prompt-claude" | "kampan-cela" | "mail-odpoved" | "mail-moznosti" | "klient-info";
+  type: "ack-anomaly" | "unack-anomaly" | "set-override" | "zapis-zaver" | "vyhodnot-zaver" | "novy-ciel" | "kronika" | "odloz-anomaliu" | "uprav-pnl" | "zarad-pohyby" | "mkt-znacka" | "spusti-kampan" | "zastav-kampan" | "naplanuj-obsah" | "uloz-plan" | "reklama-rozpocet" | "reklama-cielenie" | "reklama-nova" | "reklama-stav" | "prompt-claude" | "kampan-cela" | "mail-odpoved" | "mail-moznosti" | "klient-info" | "faktura-navrh";
   label: string;
   done?: boolean;
   key?: string;
@@ -207,6 +209,10 @@ function parseActions(raw: string): { text: string; actions: ParsedAction[] } {
           actions.push({ type: "prompt-claude", label: label || "Skopírovať zadanie pre Claude Code", data: o });
         } else if (o?.type === "mail-odpoved" && typeof o.id === "string" && o.id && String(o.text || "").trim().length > 2) {
           actions.push({ type: "mail-odpoved", label, data: { id: o.id, text: String(o.text) } });
+        // Návrh faktúry z mailu (13. 12. 2026) — len vyplní formulár, nevystaví.
+        } else if (o?.type === "faktura-navrh") {
+          const v = fakturaNavrhZBloku(o as Record<string, unknown>);
+          if (v.ok) actions.push({ type: "faktura-navrh", label: label || `Faktúra: ${v.n.klient}`, data: v.n as unknown as Record<string, unknown> });
         } else if (o?.type === "mail-moznosti" && typeof o.id === "string" && o.id && Array.isArray(o.volby)) {
           const volby = (o.volby as Partial<Volba>[]).filter((v) => String(v?.text || "").trim().length > 2 && v?.nazov)
             .slice(0, 3).map((v) => ({ nazov: String(v.nazov).slice(0, 60), text: String(v.text) }));
@@ -1436,6 +1442,8 @@ export function ChatConversation({ chat, autoFocus, onClientClick, onNavigate, o
                   oznamVysledok(`Mail odišiel na ${komu} · ${predmet}`);
                   oznam("email");
                 }} />
+            ) : a.type === "faktura-navrh" && a.data ? (
+              <FakturaNavrhKarta key={ai} n={a.data as unknown as FakturaNavrh} onOtvorene={() => upravAkciu(mi, ai, { done: true })} />
             ) : a.type === "kampan-cela" && !a.done && a.data ? (
               <div key={ai} style={{ marginTop: 6 }}>
                 <button onClick={() => setKontrolaKampanePre((x) => (x === `${mi}-${ai}` ? null : `${mi}-${ai}`))}
