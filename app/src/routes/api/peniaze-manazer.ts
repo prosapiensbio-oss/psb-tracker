@@ -6,6 +6,9 @@ import { loadData } from "../../lib/psb/db.server";
 import { mzdoveHodiny, narokJerryho } from "../../lib/psb/mzdoveHodiny";
 import { NAVYSE } from "../../lib/psb/hodinyNavyse";
 import { CURRENT_ERA } from "../../lib/psb/vzas";
+import { platnySplit, rozdelPohyb, type SplitCiast } from "../../lib/psb/pohybSplit";
+
+const jeJerryho = (k: string) => k === "vyplaty.jerry" || k === "vyplaty" || k === "vyplaty.delene" || k.startsWith("spolocne.");
 
 // Most pre Jerryho súkromnú appku Peniaze manažér (worker `peniaze`).
 //
@@ -49,7 +52,7 @@ export const Route = createFileRoute("/api/peniaze-manazer")({
         const od = new URL(request.url).searchParams.get("od") || "";
         if (!/^\d{4}-\d{2}-\d{2}$/.test(od)) return Response.json({ ok: false, error: "bad_od" }, { status: 400 });
         const rs = await DB.prepare(
-          `SELECT id, date, amount_czk AS suma, counterparty, note, typ, category AS kat
+          `SELECT id, date, amount_czk AS suma, counterparty, note, typ, category AS kat, dedup_key
              FROM fio_transactions
             WHERE date >= ?1 AND (category IN ('vyplaty.jerry', 'vyplaty', 'vyplaty.delene') OR category LIKE 'spolocne.%')
             ORDER BY date LIMIT 5000`,
@@ -71,6 +74,29 @@ export const Route = createFileRoute("/api/peniaze-manazer")({
                              AND abs(julianday(b.date) - julianday(a.date)) <= 3)
             ORDER BY a.date LIMIT 500`,
         ).bind(od).all();
+        // Rozdelené pohyby (13. 12. 2026): príjem na Fio, ktorý Jerry v Kokpite rozdelil cez „Vrátenie
+        // nákladu“ na svoju výplatu alebo spoločné (súrodenci vracajú podiel za darček), kategóriu v riadku
+        // nemá — žije v vzas_settings.pohyb_splits podľa dedup_key. Pošle sa len jeho časť, s jej cieľom.
+        const splity: Record<string, unknown>[] = [];
+        let rozdeleneKluce = new Set<string>();
+        try {
+          const sp = await DB.prepare("SELECT value FROM vzas_settings WHERE key = 'pohyb_splits'").first<{ value: string }>();
+          const mapa = sp?.value ? (JSON.parse(sp.value) as Record<string, SplitCiast[]>) : {};
+          // rozdelený pohyb platí podľa rozdelenia, nie podľa kategórie riadku (tak ráta aj Kokpit)
+          rozdeleneKluce = new Set(Object.keys(mapa).filter((k) => platnySplit(mapa[k])));
+          const kluce = Object.keys(mapa).filter((k) => platnySplit(mapa[k]) && mapa[k].some((c) => jeJerryho(c.ciel)));
+          for (let i = 0; i < kluce.length; i += 80) {
+            const kus = kluce.slice(i, i + 80);
+            const rr = await DB.prepare(
+              `SELECT id, date, amount_czk AS suma, counterparty, note, typ, dedup_key FROM fio_transactions WHERE date >= ?1 AND dedup_key IN (${kus.map((_, j) => `?${j + 2}`).join(",")})`,
+            ).bind(od, ...kus).all<{ id: string; date: string; suma: number; counterparty: string; note: string; typ: string; dedup_key: string }>();
+            for (const r of rr.results || []) {
+              rozdelPohyb(r.suma, mapa[r.dedup_key]).forEach((c, j) => {
+                if (jeJerryho(c.ciel) && c.ciastka) splity.push({ id: `${r.id}:s${j}`, date: r.date, suma: c.ciastka, counterparty: r.counterparty, note: r.note, typ: r.typ, kat: c.ciel, rozdelene: true });
+              });
+            }
+          }
+        } catch { /* poškodené rozdelenia — Kasička dostane aspoň zvyšok */ }
         // Nárok z tých istých sedení a toho istého vzorca ako dlh trénera v Kokpite.
         const data = await loadData(DB);
         // Hodiny len po dnešok — kalendár nesie aj budúce termíny (ako strážca výberov).
@@ -97,7 +123,8 @@ export const Route = createFileRoute("/api/peniaze-manazer")({
           // Model A (26. 10. 2026): hodiny navyše × 450, max 40 h — už sú v `narok`.
           navyseOd: NAVYSE.od, navyseSadzba: NAVYSE.sadzba, navyseStrop: NAVYSE.stropHodin,
         };
-        return Response.json({ ok: true, results: rs.results || [], polozky: polozky.results || [], vratky: vratky.results || [], narok, model });
+        const riadky = ((rs.results || []) as { dedup_key?: string }[]).filter((r) => !(r.dedup_key && rozdeleneKluce.has(r.dedup_key)));
+        return Response.json({ ok: true, results: [...riadky, ...splity], polozky: polozky.results || [], vratky: vratky.results || [], narok, model });
       },
     },
   },
