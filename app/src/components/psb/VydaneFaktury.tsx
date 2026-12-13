@@ -1,7 +1,6 @@
 import { VyberMena } from "./VyberMena";
 import { CENA_UVODNEHO } from "../../lib/psb/sedeniaZKalendara";
 import { rozdelPolozky, type FakturaNavrh } from "../../lib/psb/fakturaNavrh";
-import { jeBeta } from "../../lib/psb/beta";
 import { NahladFaktury } from "./NahladFaktury";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -499,7 +498,6 @@ export function VydaneFaktury({ mena, treneri, predvolba, onPredvolbaSpracovana,
     }
   };
 
-  const beta = jeBeta();
   /** Firma z tých, na ktoré už PSB fakturuje — doplní a hneď uloží údaje klienta. */
   const vyberFirmu = async (x: (typeof znameFirmy)[number]) => {
     const nove = { ...u, firma: x.firma, ico: x.ico, dic: x.dic, ulica: x.ulica, psc: x.psc, mesto: x.mesto, stat: x.stat || u.stat };
@@ -566,9 +564,9 @@ export function VydaneFaktury({ mena, treneri, predvolba, onPredvolbaSpracovana,
         {otvorenaNova ? "zavrieť" : "+ Nová faktúra"}
       </button>
 
-      {/* B — doklad naživo vedľa formulára (Jerry, 13. 12. 2026: „vyhráva B"). Zatiaľ v bete. */}
-      <div style={beta && otvorenaNova ? { display: "flex", gap: 16, alignItems: "flex-start", flexWrap: "wrap" } : undefined}>
-      <div style={beta && otvorenaNova ? { flex: "1 1 480px", minWidth: 0 } : undefined}>
+      {/* B — doklad naživo vedľa formulára (Jerry, 13. 12. 2026: „vyhráva B"). Naostro od 13. 12. 2026. */}
+      <div style={otvorenaNova ? { display: "flex", gap: 16, alignItems: "flex-start", flexWrap: "wrap" } : undefined}>
+      <div style={otvorenaNova ? { flex: "1 1 480px", minWidth: 0 } : undefined}>
       {otvorenaNova && (
         <div style={{ padding: 12, borderRadius: 11, border: `1px solid ${C.border}`, background: mix(C.card, 60), marginBottom: 14 }}>
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 10 }}>
@@ -587,7 +585,7 @@ export function VydaneFaktury({ mena, treneri, predvolba, onPredvolbaSpracovana,
           {/* NOVÝ KLIENT NIE JE CHYBA (Jerry, 13. 12. 2026, Tereza Mikšíková):
               platila vopred, začne až vo februári a v Kokpite ešte nebola —
               oranžové pole vyzeralo, že faktúru vystaviť nejde. */}
-          {beta && f.klient.trim() && (
+          {f.klient.trim() && (
             <div style={{ margin: "-2px 0 10px" }}>
               <span style={popisStyl}>Platí</span>
               <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
@@ -918,21 +916,6 @@ export function VydaneFaktury({ mena, treneri, predvolba, onPredvolbaSpracovana,
           )}
           {upravujemUdaje && (
             <>
-              {!beta && !u.ico.trim() && znameFirmy.length > 0 && (
-                <div style={{ marginBottom: 10 }}>
-                  <span style={popisStyl}>Platí firma, na ktorú už fakturuješ? Klepni a údaje sa doplnia</span>
-                  <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
-                    {znameFirmy.map((x) => (
-                      <button key={x.ico} type="button"
-                        onClick={() => setU({ ...u, firma: x.firma, ico: x.ico, dic: x.dic, ulica: x.ulica, psc: x.psc, mesto: x.mesto, stat: x.stat || u.stat })}
-                        title={`${x.firma} · IČ ${x.ico} — ako pri ${x.od}`}
-                        style={{ padding: "5px 9px", borderRadius: 999, fontSize: 11.5, cursor: "pointer", border: `1px solid ${C.border}`, background: "transparent", color: C.textMuted, fontFamily: "inherit" }}>
-                        {x.firma.length > 38 ? `${x.firma.slice(0, 36)}…` : x.firma} <span style={{ color: C.textDim }}>· ako {x.od}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
               <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 8 }}>
                 <Pole label="Štát" hodnota={u.stat} nastav={(v) => setU({ ...u, stat: v })} sirka={1.4} />
                 <Pole label="Firma / meno na faktúre" hodnota={u.firma} nastav={(v) => setU({ ...u, firma: v })} sirka={2.6} placeholder={f.klient} />
@@ -971,7 +954,7 @@ export function VydaneFaktury({ mena, treneri, predvolba, onPredvolbaSpracovana,
         </div>
       )}
       </div>
-      {beta && otvorenaNova && (
+      {otvorenaNova && (
         <div style={{ flex: "1 1 360px", minWidth: 0, position: "sticky", top: 8 }}>
           <NahladFaktury
             klient={f.klient.trim()}
