@@ -466,12 +466,14 @@ function Detail({ e, ludia, data, clients, mena, ktoSom, onProfil, onTerminy, on
   };
   const [komu, setKomu] = useState(e.odpovedatMail);
   /** Návrh od Jarvisa a oprava gramatiky (13. 12. 2026); `predtym` = text na vrátenie. */
-  const [pomoc, setPomoc] = useState<"" | "navrh" | "gramatika">("");
+  const [pomoc, setPomoc] = useState<"" | "navrh" | "gramatika" | "doladit">("");
+  /** Vlastný návrh v okne nad odpoveďou — Jarvis ho len doladí (13. 12. 2026). */
+  const [vlastny, setVlastny] = useState("");
   const [predtym, setPredtym] = useState<string | null>(null);
-  const navrhni = async () => {
-    if (pomoc) return;
-    setPomoc("navrh");
-    const r = await api<{ telo: string }>("/api/email", { akcia: "navrh", id: e.id, poznamky: poznamkyZOdpovede(odpoved), podpis });
+  const navrhni = async (doladit = false) => {
+    if (pomoc || (doladit && !vlastny.trim())) return;
+    setPomoc(doladit ? "doladit" : "navrh");
+    const r = await api<{ telo: string }>("/api/email", { akcia: "navrh", id: e.id, poznamky: doladit ? vlastny.trim() : poznamkyZOdpovede(odpoved), doladit, podpis });
     setPomoc("");
     if (!r.ok) { setChyba(r.error || "Návrh sa nepodaril."); return; }
     setPredtym(odpoved);
@@ -578,6 +580,16 @@ function Detail({ e, ludia, data, clients, mena, ktoSom, onProfil, onTerminy, on
             {p}
           </button>
         ))}
+      </div>
+      <div style={{ display: "flex", gap: 6, alignItems: "stretch", marginBottom: 6 }}>
+        <textarea value={vlastny} onChange={(x) => setVlastny(x.target.value)} rows={2} disabled={!!pomoc}
+          placeholder="Vlastný návrh odpovede, aj len pár slov — Jarvis ho doladí (napr. nemáme záujem, profil si robíme sami)"
+          onKeyDown={(x) => { if (x.key === "Enter" && (x.metaKey || x.ctrlKey)) void navrhni(true); }}
+          style={{ flex: 1, minWidth: 0, boxSizing: "border-box", padding: "7px 10px", borderRadius: 9, border: `1px dashed ${C.border}`, background: "transparent", color: C.text, fontFamily: "inherit", fontSize: 13, lineHeight: 1.4, resize: "vertical" }} />
+        <button onClick={() => void navrhni(true)} disabled={!!pomoc || !vlastny.trim()} title="Jarvis tvoj návrh len uhladí — obsah nemení. Výsledok príde do odpovede nižšie."
+          style={{ ...tl, color: C.text, fontWeight: 600, opacity: vlastny.trim() ? 1 : 0.45, whiteSpace: "nowrap" }}>
+          {pomoc === "doladit" ? "Dolaďujem…" : "✨ Doladiť"}
+        </button>
       </div>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", marginBottom: 6 }}>
         <button onClick={() => void navrhni()} disabled={!!pomoc} style={{ ...tl, color: C.text, fontWeight: 600 }}

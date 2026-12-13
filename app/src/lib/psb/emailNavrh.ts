@@ -37,11 +37,18 @@ export function navrhDoOdpovede(telo: string, podpis: string): string {
   return `${ciste}\n\nS pozdravem\n${podpis}\nProSapiens Biomechanic`;
 }
 
-export function navrhZadanie(p: { od: string; predmet: string; text: string; historia: string; poznamky: string; podpisuje: string }): string {
+/** Doladenie vlastného návrhu (13. 12. 2026): obsah je trénerov, Jarvis len uhladí. */
+export const DOLADENIE = `REŽIM DOLADENIA: VLASTNÝ NÁVRH TRÉNERA je hotová odpoveď v jeho slovách. Nepíš novú.
+- Obsah, poradie myšlienok, tón a rozhodnutie nechaj tak, ako ich napísal. Nič nepridávaj (žiadny nový fakt, termín, cenu, ponuku), nič podstatné nevynechaj.
+- Oprav gramatiku a diakritiku, dopíš oslovenie, spoj útržky do celých viet, aby mail plynul a znel slušne.
+- Jazyk podľa toho, ako ten človek písal (česky/slovensky), aj keď tréner písal v inom.`;
+
+export function navrhZadanie(p: { od: string; predmet: string; text: string; historia: string; poznamky: string; podpisuje: string; doladit?: boolean }): string {
   return [
+    p.doladit ? DOLADENIE : "",
     `ODPOVEDÁ: ${p.podpisuje}`,
     p.historia ? `PREDOŠLÉ MAILY S TÝMTO ČLOVEKOM (od najstaršieho)\n${p.historia}` : "",
     `MAIL, NA KTORÝ ODPOVEDÁŠ\nOd: ${p.od}\nPredmet: ${p.predmet}\n<mail>\n${p.text.slice(0, 8000)}\n</mail>`,
-    p.poznamky ? `POZNÁMKY TRÉNERA (čo chce povedať)\n${p.poznamky}` : "",
+    p.poznamky ? `${p.doladit ? "VLASTNÝ NÁVRH TRÉNERA (dolaď, neprepisuj)" : "POZNÁMKY TRÉNERA (čo chce povedať)"}\n${p.poznamky}` : "",
   ].filter(Boolean).join("\n\n");
 }

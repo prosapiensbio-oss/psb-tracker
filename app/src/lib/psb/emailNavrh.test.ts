@@ -19,4 +19,9 @@ describe("návrh odpovede na mail", () => {
     expect(z).toContain("POZNÁMKY TRÉNERA");
     expect(z).not.toContain("PREDOŠLÉ");
   });
+  it("doladenie nesie vlastný návrh a pravidlo neprepisovať", () => {
+    const z = navrhZadanie({ od: "Adam", predmet: "p", text: "x", historia: "", poznamky: "nechceme dik", podpisuje: "F", doladit: true });
+    expect(z).toContain("REŽIM DOLADENIA");
+    expect(z).toContain("VLASTNÝ NÁVRH TRÉNERA (dolaď, neprepisuj)\nnechceme dik");
+  });
 });

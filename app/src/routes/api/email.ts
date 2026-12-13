@@ -25,7 +25,7 @@ import { NAVRH_SYSTEM, navrhZadanie } from "../../lib/psb/emailNavrh";
  *   POST { akcia: "stav", id, stav }            → precitane | vybavene | vratit | neprecitane
  *   POST { akcia: "prerad", id, kategoria?, klient? }
  *   POST { akcia: "odpovedz", id, komu, predmet, text, citat? | citujPovodny?, vybav? }
- *   POST { akcia: "navrh", id, poznamky, podpis } → telo odpovede od Jarvisa (neodošle nič)
+ *   POST { akcia: "navrh", id, poznamky, podpis, doladit? } → telo odpovede od Jarvisa (neodošle nič)
  *   POST { akcia: "dopyt", id }                 → zapíše odosielateľa do dopytov
  *   POST { akcia: "odstran", id }               → presun do Koša v schránke (navždy sa nemaže nič)
  *   POST { akcia: "nacitaj" }                   → hlavičky za 30 dní (prvé otvorenie); staršie než týždeň ako vybavené
@@ -216,7 +216,7 @@ export const Route = createFileRoute("/api/email")({
               method: "POST",
               headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
               body: JSON.stringify({ model: "claude-sonnet-5", max_tokens: 2000, system: NAVRH_SYSTEM,
-                messages: [{ role: "user", content: navrhZadanie({ od: `${e.odMeno} <${e.odMail}>`, predmet: e.predmet, text, historia, poznamky: String(b.poznamky || "").slice(0, 3000), podpisuje: String(b.podpis || PREDVOLENY_PODPIS) }) }] }),
+                messages: [{ role: "user", content: navrhZadanie({ od: `${e.odMeno} <${e.odMail}>`, predmet: e.predmet, text, historia, poznamky: String(b.poznamky || "").slice(0, 3000), doladit: b.doladit === true, podpisuje: String(b.podpis || PREDVOLENY_PODPIS) }) }] }),
               signal: AbortSignal.timeout(45000),
             });
             if (!r.ok) return Response.json({ ok: false, error: `Jarvis odmietol (${r.status}): ${(await r.text()).slice(0, 160)}` }, { status: 502 });
