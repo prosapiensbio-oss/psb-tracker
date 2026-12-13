@@ -47,7 +47,7 @@ import { useMobilRozlozenie } from "./useMobilRozlozenie";
 import { ZdravieKokpitu } from "./ZdravieKokpitu";
 import { KrokDopyty, KrokUzavierka, type KrokUzavierkyKarta, ZdrojeKlientov } from "./WorkspaceKroky";
 import { VytazenostTyzdna } from "./WorkspaceKroky";
-import { PoukazyKarta, UplatnitPoukazom } from "./PoukazyKarta";
+import { PoukazyKarta } from "./PoukazyKarta";
 import { jePoukazKlient, klientPoukazu, popisPoukazu, poukazPrePlatbu } from "../../lib/psb/poukazy";
 import { AutomatickeBalicky, TyzdenKalendara, type Zvyraznenie, KrokPlatnost, KrokSms, NadpisSekcie, OtazkyPlatieb, ProfilKlienta, VsetkoVybavene } from "./WorkspaceKroky";
 import { bezAktivnehoBalicka, klucVybaveniaBezBalicka, treningyZObochZdrojov, vMinuseKlienta, type BezBalicka } from "../../lib/psb/bezBalicka";
@@ -1904,8 +1904,6 @@ export function Workspace({ clients, mena, ktoSom, data, kalUdalosti, buduceTren
                         (Jerry, 4. 10. 2026: „keď dám vybavené, zmizne to a nič sa
                         nenapáruje"). */}
                     {!poKrokoch && <button onClick={() => oznacHotove(kluc)} style={vedlajsie}>vybavené</button>}
-                    {/* Prišiel s poukazom (13. 12. 2026) — dlh zaplatí poukaz. */}
-                    <UplatnitPoukazom klient={x.meno} poukazy={data.poukazy || []} onZmena={poZapise} />
                     {isty && denOtvoreny !== kluc && (
                       <div style={{ flexBasis: "100%", display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", margin: "2px 0 4px", fontSize: 12, color: C.green }}>
                         <span>Platba už prišla: {kc(isty.suma)} · {fmtDMY(isty.datum)} — meno aj suma sedia</span>
