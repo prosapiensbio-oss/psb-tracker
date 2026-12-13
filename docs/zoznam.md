@@ -46,6 +46,10 @@ nezapadlo medzi úlohami bez termínu):
 
 ---
 
+## POUKAZY — čaká na výber návrhu (13. 12. 2026)
+
+Vianočné poukazy a balíček kúpený pre neznámeho človeka (Iva Stoklasková). Jerry rozhodol: platnosť 6 mesiacov, klient patrí tomu, kto má prvý tréning, tržba v mesiaci predaja. Návrhy A/B/C v `navrhy-kokpitu/poukazy.html` (odporúčané A: všetko v kroku Platby a balíčky). Po výbere: migrácia (tabuľka poukazov, čaká na „aplikuj“), beta, naostro.
+
 ## NAŠLO SA PRI PREHĽADE KONVERZÁCIÍ — 2. 11. 2026
 
 Jerry 2. 11.: „na čo sme ešte zabudli?“ a potom odpovedal ku každej položke.
@@ -559,6 +563,8 @@ https://claude.ai/artifact/UUaYYV3UrvrKMahcLmFeAL
 - [x] Zrušenie tréningu z Kokpitu — tlačidlo „Vymazať" s potvrdením je v okne udalosti v Kalendári.
 
 ## 1 · Čaká na Jerryho slovo
+
+- **Obsah, ktorý zháňa klientov — odložené 13. 12. 2026 („teraz nie").** Z debaty o Meta Muse (10. 12.): Muse nič nepridá (texty má Claude, grafiky Nano Banana Pro s diakritikou; Muse Image kazí drobný text). Úzke hrdlo je dosah a dopyt, nie tvorba. Navrhnuté a neurobené: (1) reklamné texty pre rozhovory **Radek** a **Anička** ako link ad na /uvodni-trenink/ s vlastným `utm_content` (vzor Regina, záver 60 minut / 1 100 Kč); (2) retargeting zo 75 % dopozeraní nových reelov ako stály kanál; (3) **odporúčacia SMS** spokojnému klientovi po 6. tréningu s odkazom pre kamaráta (referencie = 16 z 39 dopytov, nikto ich nepoháňa).
 
 - **Odkaz s fotkami pre klienta — NAOSTRO od 12. 10. 2026.** `/f/<token>` (podoba A, olivová; `lib/psb/fotkyStranka.ts`, route `f.$token.tsx`, migrácia 0113). Profil → fotky → krúžkom označiť porovnania z editora → „Poslať klientovi" (správa, voliteľné čísla, „čo ďalej") → odkaz + SMS tlačidlom. Odpoveď klienta → register trénerovi (`fotkyOdkazy.ts`) + push bez obsahu + denník (odkial „fotky") + sekcia „Poslané klientovi". Krátky odkaz prosapiens.cz/f/ zapnutý 12. 10. (snippet 26 so súhlasom). Editor od 12. 10.: šípka, lupa, jemné zväčšenie, návrat k hotovému porovnaniu (✎ upraviť, migrácia 0114). **Otvorené:** (1) lupa a kreslenie overené len simulovaným dotykom, nie na iPade; (2) ~~„Na čem budeme pracovat dál"~~ rozhodnuté 13. 10.: pýta sa až tesne pred vytvorením odkazu (krok „Ďalej →", dá sa preskočiť); v ten deň pribudol aj nadpis „N týdnů práce" s rozsahom dní a „tvůj trenér · poslal"; (3) prvé ostré poslanie: Vaškovi poslané a otvorené 13. 10. Oslovenie „Ahoj Martin" bez 5. pádu Jerry 13. 10. schválil („úplne v pohode, netreba"). Editor 13. 10.: touchpad a dva prsty = plocha, veľkosť fotky len za rohy — na skutočnom iPade neoverené.
 

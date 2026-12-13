@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Poukazy — návrhy</title>
+<style>
+:root {
+  --bg: #14180f; --mesh1: #4a5c2e; --mesh2: #5c6b3a; --mesh3: #2e3a1c; --base2: #1c2216;
+  --card: rgba(255,255,255,.06); --surface: #20271a; --border: rgba(255,255,255,.12);
+  --accent: #e2914e; --accent-light: #f0b06e;
+  --text: #f0eee2; --muted: #c0bda8; --dim: #9b957f;
+  --green: #7fc98a; --green-bg: rgba(127,201,138,.16);
+  --blue: #7fb3e8; --blue-bg: rgba(127,179,232,.16);
+  --orange: #f0b06e; --orange-bg: rgba(240,176,110,.16);
+  --red: #e98b7f; --violet: #c9a2f0; --violet-bg: rgba(201,162,240,.16);
+}
+html { background: var(--bg); }
+body {
+  margin: 0; min-height: 100vh; color: var(--text);
+  font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+  background:
+    radial-gradient(circle at 15% 8%, var(--mesh1) 0%, transparent 45%),
+    radial-gradient(circle at 88% 12%, var(--mesh2) 0%, transparent 50%),
+    radial-gradient(circle at 45% 95%, var(--mesh3) 0%, transparent 55%),
+    linear-gradient(160deg, var(--bg) 0%, var(--base2) 100%);
+  background-attachment: fixed;
+}
+.obal { max-width: 1180px; margin: 0 auto; padding: 24px 16px 60px; }
+h1 { font-size: 21px; margin: 0 0 4px; }
+.uvod { color: var(--muted); margin: 0 0 6px; max-width: 80ch; }
+.pevne { color: var(--dim); font-size: 12.5px; margin: 0 0 14px; max-width: 90ch; }
+.prepinac { position: sticky; top: 0; z-index: 5; display: flex; gap: 8px; padding: 10px 0; background: linear-gradient(var(--bg) 70%, transparent); }
+.prepinac button { width: 44px; height: 40px; border-radius: 12px; border: 1px solid var(--border); background: var(--card); color: var(--text); font-size: 17px; font-weight: 800; cursor: pointer; }
+.prepinac button.on { background: rgba(226,145,78,.25); border-color: var(--accent); color: var(--accent-light); }
+.navrh { display: none; background: var(--card); border: 1px solid var(--border); border-radius: 20px; padding: 16px 18px 18px; }
+.navrh.on { display: block; }
+.navrh h2 { font-size: 16px; margin: 0; display: flex; gap: 9px; align-items: center; flex-wrap: wrap; }
+.pismeno { display: inline-flex; width: 25px; height: 25px; align-items: center; justify-content: center; border-radius: 8px; background: rgba(226,145,78,.2); color: var(--accent-light); font-size: 13px; }
+.tip { font-size: 12px; font-weight: 600; color: #1c1c1a; background: var(--accent-light); border-radius: 99px; padding: 1px 9px; }
+.navrh > p { color: var(--muted); margin: 5px 0 14px; max-width: 80ch; }
+.dve { display: flex; gap: 22px; flex-wrap: wrap; align-items: flex-start; }
+.ramec-pc { flex: 1 1 640px; min-width: 0; max-width: 720px; display: flex; flex-direction: column; gap: 14px; }
+.ramec-tel { width: 375px; max-width: 100%; border: 8px solid #0b0d08; border-radius: 34px; overflow: hidden; background: var(--surface); }
+.stitok { font-size: 11px; font-weight: 700; color: var(--dim); letter-spacing: .5px; margin-bottom: 6px; text-transform: uppercase; }
+.krok { font-size: 11px; font-weight: 700; color: var(--accent-light); margin: 0 0 6px; }
+
+.karta { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 14px; }
+.tel .karta { border: 0; border-radius: 0; }
+.h3 { font-size: 14px; font-weight: 700; margin: 0 0 8px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.sub { font-size: 11px; color: var(--dim); font-weight: 600; letter-spacing: .5px; margin: 12px 0 4px; }
+.riadok { display: flex; gap: 10px; align-items: center; padding: 7px 0; border-bottom: 1px solid rgba(255,255,255,.06); flex-wrap: wrap; font-size: 12.5px; }
+.riadok:last-child { border-bottom: 0; }
+.dat { width: 52px; color: var(--dim); font-size: 11.5px; }
+.suma { width: 78px; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.text { flex: 1 1 160px; color: var(--muted); font-size: 11.5px; }
+.kod { font-family: ui-monospace, Menlo, monospace; font-size: 11.5px; color: var(--accent-light); background: rgba(226,145,78,.14); border-radius: 6px; padding: 1px 6px; }
+.znak { font-size: 10.5px; border-radius: 99px; padding: 1px 8px; font-weight: 600; }
+.z-zel { background: var(--green-bg); color: var(--green); }
+.z-oran { background: var(--orange-bg); color: var(--orange); }
+.z-modr { background: var(--blue-bg); color: var(--blue); }
+.z-fial { background: var(--violet-bg); color: var(--violet); }
+.btn { border: 1px solid var(--border); background: rgba(255,255,255,.05); color: var(--text); border-radius: 9px; padding: 6px 11px; font-size: 12px; cursor: default; font-family: inherit; }
+.btn.hl { border-color: rgba(127,201,138,.5); background: rgba(127,201,138,.14); color: var(--green); font-weight: 600; }
+.btn.ak { border-color: rgba(226,145,78,.55); background: rgba(226,145,78,.18); color: var(--accent-light); font-weight: 600; }
+.link { color: var(--accent-light); font-size: 12px; text-decoration: underline; }
+.pole { background: #14180f; border: 1px solid var(--border); border-radius: 8px; padding: 6px 9px; font-size: 12.5px; color: var(--text); min-width: 0; }
+.pole.dim { color: var(--dim); }
+.form { display: grid; grid-template-columns: 110px 1fr; gap: 7px 10px; align-items: center; font-size: 12px; color: var(--muted); }
+.form .pole { width: 100%; box-sizing: border-box; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip { font-size: 11.5px; border: 1px solid var(--border); border-radius: 99px; padding: 3px 10px; color: var(--muted); }
+.chip.on { border-color: var(--accent); color: var(--accent-light); background: rgba(226,145,78,.16); }
+.pozn { font-size: 11.5px; color: var(--dim); margin-top: 6px; }
+.ok { font-size: 12px; color: var(--green); margin-top: 8px; }
+.vyber { border: 1px solid rgba(226,145,78,.45); border-radius: 10px; background: #1a2014; margin-top: 6px; overflow: hidden; }
+.vyber div { padding: 7px 10px; font-size: 12.5px; border-bottom: 1px solid rgba(255,255,255,.06); }
+.vyber div:last-child { border-bottom: 0; }
+.vyber .on { background: rgba(226,145,78,.14); }
+.cisla { display: flex; gap: 20px; margin: 4px 0 10px; flex-wrap: wrap; }
+.cisla b { display: block; font-size: 24px; line-height: 1.1; }
+.cisla span { font-size: 11px; color: var(--dim); }
+.notif { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); margin-bottom: 8px; font-size: 12.5px; flex-wrap: wrap; }
+.notif .txt { flex: 1 1 260px; }
+.akcie { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.os { border-left: 2px solid rgba(255,255,255,.14); margin-left: 6px; padding-left: 14px; }
+.os div { position: relative; padding: 5px 0; font-size: 12.5px; }
+.os div::before { content: ""; position: absolute; left: -20px; top: 11px; width: 10px; height: 10px; border-radius: 50%; background: var(--dim); }
+.os .p::before { background: var(--violet); }
+.os .b::before { background: var(--accent); }
+.os .t::before { background: var(--green); }
+.tel-hlava { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-bottom: 1px solid var(--border); font-size: 13px; font-weight: 700; }
+.lista { display: flex; justify-content: space-around; align-items: center; border-top: 1px solid var(--border); padding: 8px 0 12px; font-size: 10.5px; color: var(--dim); }
+.plus { width: 46px; height: 46px; border-radius: 50%; background: var(--accent); color: #1c1c1a; font-size: 26px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+.list { padding: 6px 12px 10px; }
+.list div { padding: 11px 6px; border-bottom: 1px solid rgba(255,255,255,.07); font-size: 14px; }
+.list .on { color: var(--accent-light); font-weight: 600; }
+.porovnanie { margin-top: 18px; background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 14px 16px; font-size: 13px; }
+.porovnanie table { width: 100%; border-collapse: collapse; }
+.porovnanie td, .porovnanie th { text-align: left; padding: 6px 8px; border-bottom: 1px solid rgba(255,255,255,.07); vertical-align: top; }
+.porovnanie th { color: var(--dim); font-weight: 600; font-size: 11.5px; }
+</style>
+</head>
+<body>
+<div class="obal">
+  <h1>Vianočné poukazy</h1>
+  <p class="uvod">Tri spôsoby, ako zapísať predaný poukaz a neskôr ho uplatniť človeku, ktorého ešte nepoznáme (napr. Iva Stoklasková kúpi 6h Balíček pre niekoho).</p>
+  <p class="pevne">Vo všetkých troch platí to isté: poukaz má číslo (P-2026-01), kupujúceho, na čo je (suma alebo balíček z cenníka), cenu, spôsob platby a platnosť 6 mesiacov. Tržba sa započíta v mesiaci predaja. Pri uplatnení vznikne balíček na meno obdarovaného, platba sa presunie z poukazu na neho, takže nie je dlžník a tržba sa neráta dvakrát. Klient patrí tomu, kto s ním má prvý tréning. Mesiac pred koncom platnosti príde notifikácia. Návrhy sa líšia v tom, KDE sa to robí.</p>
+
+  <div class="prepinac">
+    <button class="on" data-n="A">A</button>
+    <button data-n="B">B</button>
+    <button data-n="C">C</button>
+  </div>
+
+  <!-- ===================== A ===================== -->
+  <section class="navrh on" id="A">
+    <h2><span class="pismeno">A</span> Všetko v kroku Platby a balíčky <span class="tip">odporúčam</span></h2>
+    <p>Poukaz sa zapisuje tam, kde už dnes priraďuješ platby. Peniaze z banky priradíš poukazu namiesto klienta. Keď obdarovaný príde na prvý tréning, Kokpit mu sám založí balíček, uvidíš ho medzi dlžníkmi a jedným klikom povieš „zaplatil poukazom P-2026-01". Nie je tu žiadne nové miesto, kam treba chodiť.</p>
+    <div class="dve">
+      <div class="ramec-pc">
+        <div>
+          <div class="krok">1 · PREDAJ — Workspace → Platby a balíčky</div>
+          <div class="karta">
+            <div class="h3">Poukazy <span class="btn ak">+ Predaný poukaz</span></div>
+            <div class="form">
+              <span>Kúpil(a)</span><span class="pole">Iva Stoklasková</span>
+              <span>Na čo</span><span class="chips"><span class="chip on">6h Balíček · 7 790 Kč</span><span class="chip">Úvodný · 1 100 Kč</span><span class="chip">8h Balíček</span><span class="chip">suma v Kč</span></span>
+              <span>Cena</span><span class="pole">7 790 Kč</span>
+              <span>Zaplatené</span><span class="chips"><span class="chip">hotovosť</span><span class="chip on">prevod (čakám na banku)</span><span class="chip">BTC</span></span>
+              <span>Platí do</span><span class="pole dim">13. 6. 2027 — 6 mesiacov</span>
+            </div>
+            <div class="ok">✓ Uložené ako <span class="kod">P-2026-03</span> — toto číslo napíš na poukaz.</div>
+            <div class="sub">PREDANÉ, NEUPLATNENÉ · 3</div>
+            <div class="riadok"><span class="kod">P-2026-01</span><span>Iva Stoklasková</span><span class="text">Úvodný · zaplatené hotovosťou 9. 12.</span><span class="znak z-zel">zaplatené</span><span class="dat">do 9. 6.</span></div>
+            <div class="riadok"><span class="kod">P-2026-02</span><span>Iva Stoklasková</span><span class="text">Úvodný · zaplatené hotovosťou 9. 12.</span><span class="znak z-zel">zaplatené</span><span class="dat">do 9. 6.</span></div>
+            <div class="riadok"><span class="kod">P-2026-03</span><span>Iva Stoklasková</span><span class="text">6h Balíček · prevod</span><span class="znak z-oran">čaká na banku</span><span class="dat">do 13. 6.</span></div>
+          </div>
+        </div>
+        <div>
+          <div class="krok">2 · PENIAZE Z BANKY — ten istý krok, Bankové príjmy bez klienta</div>
+          <div class="karta">
+            <div class="riadok"><span class="dat">15. 12.</span><span class="suma">7 790 Kč</span><span class="text">Vánoční dárek · Iva Stoklasková</span><span class="pole">P-2026-03 · poukaz</span><span class="znak z-fial">poukaz</span></div>
+            <div class="pozn">V ponuke mien sú hore aj neuplatnené poukazy. Suma a meno kupujúcej sedia, preto je poukaz navrhnutý prvý.</div>
+          </div>
+        </div>
+        <div>
+          <div class="krok">3 · UPLATNENIE — ten istý krok, Dlhujú peniaze</div>
+          <div class="karta">
+            <div class="riadok"><b>Karolína Nová</b><span class="text">6h Balíček od 8. 1. 2027 · 1 tréning · nezaplatené 7 790 Kč</span></div>
+            <div class="akcie"><span class="btn">platba z banky…</span><span class="btn hl">Zaplatila poukazom ▾</span></div>
+            <div class="vyber">
+              <div class="on"><span class="kod">P-2026-03</span> 6h Balíček · od Ivy Stoklaskovej · 7 790 Kč</div>
+              <div><span class="kod">P-2026-01</span> Úvodný · od Ivy Stoklaskovej · 1 100 Kč</div>
+            </div>
+            <div class="ok">✓ Poukaz P-2026-03 uplatnený — Karolína nič nedlží, tržba ostala v decembri.</div>
+          </div>
+        </div>
+      </div>
+      <div>
+        <div class="stitok">Telefón · uplatnenie v štúdiu</div>
+        <div class="ramec-tel tel">
+          <div class="tel-hlava"><span>≡</span><span>Platby a balíčky</span><span>⌕</span></div>
+          <div class="karta">
+            <div class="h3">Dlhujú peniaze · 1</div>
+            <div class="riadok" style="display:block"><b>Karolína Nová</b><div class="text" style="margin-top:2px">6h Balíček od 8. 1. · nezaplatené 7 790 Kč</div></div>
+            <div class="akcie"><span class="btn hl" style="flex:1;text-align:center;padding:10px">Zaplatila poukazom</span></div>
+            <div class="vyber">
+              <div class="on" style="padding:11px 10px"><span class="kod">P-2026-03</span> 6h Balíček · Iva S.</div>
+              <div style="padding:11px 10px"><span class="kod">P-2026-01</span> Úvodný · Iva S.</div>
+            </div>
+            <div class="h3" style="margin-top:16px">Poukazy · 3 neuplatnené</div>
+            <div class="riadok"><span class="kod">P-2026-03</span><span class="text">6h · Iva S.</span><span class="znak z-oran">banka</span></div>
+            <div class="riadok"><span class="kod">P-2026-01</span><span class="text">Úvodný · Iva S.</span><span class="znak z-zel">zaplatené</span></div>
+          </div>
+          <div class="lista"><span>Dnes</span><span>Workspace</span><span class="plus">+</span><span>Kalendár</span><span>Jarvis</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== B ===================== -->
+  <section class="navrh" id="B">
+    <h2><span class="pismeno">B</span> Kniha poukazov vo Firme a uplatnenie v profile</h2>
+    <p>Poukazy majú vlastnú stránku Firma → Peniaze → Poukazy: predaj, prehľad, koľko peňazí visí v neuplatnených poukazoch. Uplatňuje sa v profile obdarovaného tlačidlom „Uplatniť poukaz“. Je to prehľadnejšie ako účtovná kniha, ale je to nové miesto, na ktoré treba pamätať, a v profile treba vedieť, že ho tam treba kliknúť.</p>
+    <div class="dve">
+      <div class="ramec-pc">
+        <div>
+          <div class="krok">FIRMA → PENIAZE → POUKAZY</div>
+          <div class="karta">
+            <div class="h3">Poukazy <span class="btn ak">+ Predaný poukaz</span></div>
+            <div class="cisla">
+              <div><b>3</b><span>neuplatnené</span></div>
+              <div><b>9 990 Kč</b><span>zaplatené, ešte neodtrénované</span></div>
+              <div><b style="color:var(--green)">0</b><span>končí do mesiaca</span></div>
+            </div>
+            <div class="chips" style="margin-bottom:6px"><span class="chip on">neuplatnené</span><span class="chip">uplatnené</span><span class="chip">prepadnuté</span><span class="chip">všetky</span></div>
+            <div class="riadok"><span class="kod">P-2026-01</span><span>Iva Stoklasková</span><span class="text">Úvodný · 1 100 Kč · hotovosť</span><span class="dat">do 9. 6.</span><span class="link">⋯</span></div>
+            <div class="riadok"><span class="kod">P-2026-02</span><span>Iva Stoklasková</span><span class="text">Úvodný · 1 100 Kč · hotovosť</span><span class="dat">do 9. 6.</span><span class="link">⋯</span></div>
+            <div class="riadok"><span class="kod">P-2026-03</span><span>Iva Stoklasková</span><span class="text">6h Balíček · 7 790 Kč · prevod 15. 12.</span><span class="dat">do 13. 6.</span><span class="link">⋯</span></div>
+          </div>
+        </div>
+        <div>
+          <div class="krok">PROFIL OBDAROVANÉHO → Balíčky</div>
+          <div class="karta">
+            <div class="h3">Karolína Nová <span class="btn ak">Uplatniť poukaz</span></div>
+            <div class="form">
+              <span>Číslo poukazu</span><span class="pole">P-2026-03</span>
+              <span>Vznikne</span><span class="pole dim">6h Balíček od 8. 1. 2027 · zaplatený poukazom</span>
+            </div>
+            <div class="os" style="margin-top:12px">
+              <div class="p">15. 12. 2026 · poukaz P-2026-03 od Ivy Stoklaskovej · 7 790 Kč</div>
+              <div class="b">8. 1. 2027 · 6h Balíček · 6 h</div>
+              <div class="t">8. 1. 2027 · tréning · 6 h</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div>
+        <div class="stitok">Telefón · profil</div>
+        <div class="ramec-tel tel">
+          <div class="tel-hlava"><span>‹</span><span>Karolína Nová</span><span>⌕</span></div>
+          <div class="karta">
+            <div class="akcie" style="margin-top:0"><span class="btn ak" style="flex:1;text-align:center;padding:10px">Uplatniť poukaz</span></div>
+            <div class="form" style="grid-template-columns:90px 1fr;margin-top:10px">
+              <span>Poukaz</span><span class="pole">P-2026-03</span>
+            </div>
+            <div class="pozn">6h Balíček od Ivy Stoklaskovej · platí do 13. 6. 2027</div>
+            <div class="os" style="margin-top:12px">
+              <div class="p">15. 12. · poukaz · 7 790 Kč</div>
+              <div class="b">8. 1. · 6h Balíček</div>
+              <div class="t">8. 1. · tréning · 6 h</div>
+            </div>
+          </div>
+          <div class="lista"><span>Dnes</span><span>Workspace</span><span class="plus">+</span><span>Kalendár</span><span>Jarvis</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== C ===================== -->
+  <section class="navrh" id="C">
+    <h2><span class="pismeno">C</span> Predaj cez veľké +, uplatnenie z notifikácie</h2>
+    <p>Poukaz zapíšeš na telefóne hneď pri predaji cez + → Poukaz. Potom žije ako notifikácia na Dnes. Keď sa v kalendári objaví nový človek bez balíčka, Kokpit sa opýta: „Prišla Karolína Nová s poukazom?“ Odpovieš klikom. Žiadna nová stránka, ale poukazy nevidíš pokope, len ako notifikácie.</p>
+    <div class="dve">
+      <div class="ramec-pc">
+        <div>
+          <div class="krok">DNES → NOTIFIKÁCIE (po prvom tréningu nového človeka)</div>
+          <div class="karta">
+            <div class="notif">
+              <span class="znak z-fial">Poukaz</span>
+              <div class="txt"><b>Karolína Nová</b>: prvý tréning 8. 1. bez balíčka. Prišla s poukazom? Neuplatnené: P-2026-03 (6h Balíček od Ivy Stoklaskovej), P-2026-01, P-2026-02 (Úvodný).
+                <div class="akcie"><span class="btn hl">Áno, P-2026-03</span><span class="btn">iný poukaz ▾</span><span class="btn">nie, platí sama</span></div>
+              </div>
+            </div>
+            <div class="notif">
+              <span class="znak z-oran">Poukaz</span>
+              <div class="txt"><b>Iva Stoklasková</b>: poukaz P-2026-01 (Úvodný) nikto neuplatnil a platí do 9. 6. 2027. Pripomeň jej to.
+                <div class="akcie"><span class="btn">Poslať SMS</span><span class="btn">Predĺžiť o mesiac</span><span class="btn">Prepadol</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div>
+        <div class="stitok">Telefón · predaj cez +</div>
+        <div class="ramec-tel tel">
+          <div class="tel-hlava"><span>✕</span><span>Čo chceš zapísať?</span><span></span></div>
+          <div class="list">
+            <div>Tréning</div>
+            <div>Platba v hotovosti</div>
+            <div class="on">🎁 Predaný poukaz</div>
+            <div>Poznámka ku klientovi</div>
+          </div>
+          <div class="karta">
+            <div class="form" style="grid-template-columns:80px 1fr">
+              <span>Kúpil(a)</span><span class="pole">Iva Stoklasková</span>
+              <span>Na čo</span><span class="chips"><span class="chip on">6h Balíček</span><span class="chip">Úvodný</span><span class="chip">suma</span></span>
+              <span>Platba</span><span class="chips"><span class="chip on">hotovosť</span><span class="chip">prevod</span></span>
+            </div>
+            <div class="akcie"><span class="btn hl" style="flex:1;text-align:center;padding:10px">Uložiť → P-2026-03</span></div>
+          </div>
+          <div class="lista"><span>Dnes</span><span>Workspace</span><span class="plus">+</span><span>Kalendár</span><span>Jarvis</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="porovnanie">
+    <table>
+      <tr><th></th><th>A · Platby a balíčky</th><th>B · Kniha vo Firme</th><th>C · + a notifikácia</th></tr>
+      <tr><td>Kde predám</td><td>Workspace → Platby a balíčky</td><td>Firma → Peniaze → Poukazy</td><td>veľké + (aj telefón)</td></tr>
+      <tr><td>Kde uplatním</td><td>pri dlžníkovi, tam kde aj tak skončí</td><td>v profile, treba si spomenúť</td><td>Kokpit sa sám opýta</td></tr>
+      <tr><td>Prehľad pokope</td><td>áno, v tom istom kroku</td><td>áno, najúplnejší</td><td>nie, len notifikácie</td></tr>
+      <tr><td>Nové miesto v appke</td><td>žiadne</td><td>jedna stránka</td><td>položka v + a druh notifikácie</td></tr>
+    </table>
+  </div>
+</div>
+<script>
+document.querySelectorAll(".prepinac button").forEach(b => b.onclick = () => {
+  document.querySelectorAll(".prepinac button").forEach(x => x.classList.toggle("on", x === b));
+  document.querySelectorAll(".navrh").forEach(s => s.classList.toggle("on", s.id === b.dataset.n));
+});
+</script>
+</body>
+</html>
