@@ -34,7 +34,10 @@ const zadanie = (o: string) => [
 ].join("\n");
 // Mail (13. 12. 2026): ten istý korektor, len vie, že ide o odpoveď na mail.
 const ZADANIE = zadanie("klientovi k fotkám držania tela (pred/po)");
-const ZADANIE_MAIL = zadanie("ako odpoveď na mail (oslovenie, telo, pozdrav a podpis — mená v podpise nemeň)");
+const ZADANIE_MAIL = zadanie("ako odpoveď na mail (oslovenie, telo, pozdrav a podpis — mená v podpise nemeň)")
+  // „Dobry den, nemame cas“ bez diakritiky je aj slovenčina — prvý pokus z neho
+  // spravil „Dobrý deň“ (13. 12. 2026). Štúdio je v Brne, maily sú české.
+  + "\n· Keď sa z textu bez diakritiky nedá poznať jazyk, je to ČEŠTINA (štúdio je v Brne). „Dobry den“ / „S pozdravem“ = čeština.";
 
 const PREKLAD = [
   "Si prekladateľ a korektor. Dostaneš krátky text, ktorý tréner napísal klientovi k fotkám držania tela (pred/po).",
