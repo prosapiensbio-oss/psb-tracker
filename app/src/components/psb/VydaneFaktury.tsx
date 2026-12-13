@@ -1,4 +1,5 @@
 import { VyberMena } from "./VyberMena";
+import { CENA_UVODNEHO } from "../../lib/psb/sedeniaZKalendara";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { oznam } from "../../lib/psb/obnovaSignal";
@@ -241,6 +242,22 @@ export function VydaneFaktury({ mena, treneri, predvolba, onPredvolbaSpracovana,
    * Dovtedy to bol tlmený odkaz „doplniť" na pravom okraji riadku.
    */
   const dalsieFirmy = useMemo(() => odberatelia.filter((o) => o.klient === f.klient), [odberatelia, f.klient]);
+  const jeNovyKlient = !!f.klient.trim() && !mena.includes(f.klient.trim());
+  /**
+   * FIRMY, NA KTORÉ UŽ PSB FAKTUROVALO — jedna podľa IČ. Kolegovia z jednej
+   * firmy si dávajú preplatiť rovnako (Tereza Mikšíková ako Katarína
+   * Tchuřová, 13. 12. 2026); údaje sa nemusia prepisovať z obrázka.
+   */
+  const znameFirmy = useMemo(() => {
+    const out = new Map<string, { firma: string; ico: string; dic: string; ulica: string; psc: string; mesto: string; stat: string; od: string }>();
+    for (const x of [...udaje, ...odberatelia]) {
+      const ico = (x.ico || "").trim();
+      if (!ico || !x.firma || out.has(ico) || x.klient === f.klient) continue;
+      out.set(ico, { firma: x.firma, ico, dic: x.dic || "", ulica: x.ulica || "", psc: x.psc || "", mesto: x.mesto || "", stat: x.stat || "", od: x.klient });
+    }
+    return [...out.values()].sort((a, b) => a.firma.localeCompare(b.firma, "cs"));
+  }, [udaje, odberatelia, f.klient]);
+  const uzMaUvodnu = dalsie.some((d) => d.klient.trim() === f.klient.trim() && /úvod/i.test(d.popis));
   /** Dlhy, ktoré „nie" odmietol — pre túto faktúru sa už neponúknu. */
   const [odmietnuteDlhy, setOdmietnuteDlhy] = useState<string[]>([]);
   const ponukaDlhov = useMemo(
@@ -481,6 +498,15 @@ export function VydaneFaktury({ mena, treneri, predvolba, onPredvolbaSpracovana,
               splatná {den(splatnostZ(f.vystavene, Number(f.splatnostDni) || SPLATNOST_DNI))}
             </div>
           </div>
+          {/* NOVÝ KLIENT NIE JE CHYBA (Jerry, 13. 12. 2026, Tereza Mikšíková):
+              platila vopred, začne až vo februári a v Kokpite ešte nebola —
+              oranžové pole vyzeralo, že faktúru vystaviť nejde. */}
+          {jeNovyKlient && (
+            <div style={{ fontSize: 12, color: C.textMuted, margin: "-4px 0 10px" }}>
+              <b style={{ color: C.text }}>{f.klient.trim()}</b> v Kokpite ešte nie je — faktúru vystavíš aj tak.
+              Fakturačné údaje doplň nižšie; keď začne chodiť až neskôr, daj „Na ďalší balíček".
+            </div>
+          )}
 
           <span style={popisStyl}>Popis — vyber z toho, čo už bolo fakturované, alebo napíš vlastný</span>
           <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginBottom: 6 }}>
@@ -546,14 +572,14 @@ export function VydaneFaktury({ mena, treneri, predvolba, onPredvolbaSpracovana,
               <div key={i} style={{ padding: "8px 10px", borderRadius: 9, border: `1px dashed ${C.border}`, marginBottom: 8 }}>
                 <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 6 }}>
                   <div style={{ flex: "2 1 200px" }}>
-                    <span style={popisStyl}>Ďalší klient na tejto faktúre</span>
+                    <span style={popisStyl}>{d.klient.trim() && d.klient.trim() === f.klient.trim() ? `Ďalšia položka — ${d.klient.trim()}` : "Ďalší klient na tejto faktúre"}</span>
                     <VyberMena hodnota={d.klient} mena={mena} onZmen={(v) => nastav({ klient: v })} placeholder="meno klienta" style={poleStyl} varovanie={!!d.klient && !mena.includes(d.klient.trim())} />
                   </div>
                   <Pole label="Počet m. j." hodnota={d.ks} nastav={(v) => nastav({ ks: v })} typ="number" />
                   <Pole label="Cena za m. j. (Kč)" hodnota={d.cena} nastav={(v) => nastav({ cena: v })} typ="number" />
                   <button type="button" onClick={() => setDalsie((s) => s.filter((_, j) => j !== i))} style={{ alignSelf: "flex-end", padding: "7px 10px", borderRadius: 8, border: `1px solid ${C.border}`, background: "transparent", color: C.textDim, cursor: "pointer", fontSize: 12 }}>odobrať</button>
                 </div>
-                <label style={{ display: "flex", gap: 7, alignItems: "flex-start", fontSize: 12.5, color: C.textMuted, margin: "2px 0 8px", cursor: "pointer" }}>
+                {!(d.klient.trim() && d.klient.trim() === f.klient.trim()) && <label style={{ display: "flex", gap: 7, alignItems: "flex-start", fontSize: 12.5, color: C.textMuted, margin: "2px 0 8px", cursor: "pointer" }}>
                   <input type="checkbox" checked={d.naDoklade} onChange={(e) => nastav({ naDoklade: e.target.checked })} style={{ marginTop: 2 }} />
                   <span>
                     Meno {d.klient || "tohto klienta"} uviesť na faktúre
@@ -563,7 +589,7 @@ export function VydaneFaktury({ mena, treneri, predvolba, onPredvolbaSpracovana,
                         : "Na doklade bude len položka, bez mena. Kokpit aj tak vie, že je za neho: platbu mu pripíše a v profile uvidí, na ktorej faktúre je."}
                     </span>
                   </span>
-                </label>
+                </label>}
                 <span style={popisStyl}>Popis položky — nepovinné, prázdne = rovnaký ako hlavná položka</span>
                 <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginBottom: 6 }}>
                   {POPISY.map((p) => (
@@ -597,6 +623,14 @@ export function VydaneFaktury({ mena, treneri, predvolba, onPredvolbaSpracovana,
             <button type="button" disabled={pracujem === "na-dalsi"} onClick={() => void zapniNaDalsi(f.klient.trim())}
               style={{ padding: "6px 11px", borderRadius: 8, fontSize: 12, cursor: "pointer", border: `1px solid ${C.accent}`, background: mix(C.accent, 10), color: C.accentLight, fontFamily: "inherit", marginBottom: 10 }}>
               {pracujem === "na-dalsi" ? "pripravujem…" : "Na ďalší balíček"}
+            </button>
+          )}
+          {f.klient.trim() && !uzMaUvodnu && (
+            <button type="button"
+              onClick={() => setDalsie((s) => [...s, { klient: f.klient.trim(), popis: "Úvodní trénink", ks: "1", cena: String(CENA_UVODNEHO), naDoklade: false }])}
+              title="Pridá úvodnú hodinu ako ďalšiu položku pre toho istého klienta"
+              style={{ padding: "6px 11px", borderRadius: 8, fontSize: 12, cursor: "pointer", border: `1px solid ${C.border}`, background: "transparent", color: C.textMuted, fontFamily: "inherit", marginBottom: 10, marginLeft: naDalsi ? 0 : 8 }}>
+              + úvodná hodina {suma(CENA_UVODNEHO)} Kč
             </button>
           )}
           {naDalsi && (
@@ -766,6 +800,21 @@ export function VydaneFaktury({ mena, treneri, predvolba, onPredvolbaSpracovana,
           )}
           {upravujemUdaje && (
             <>
+              {!u.ico.trim() && znameFirmy.length > 0 && (
+                <div style={{ marginBottom: 10 }}>
+                  <span style={popisStyl}>Platí firma, na ktorú už fakturuješ? Klepni a údaje sa doplnia</span>
+                  <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
+                    {znameFirmy.map((x) => (
+                      <button key={x.ico} type="button"
+                        onClick={() => setU({ ...u, firma: x.firma, ico: x.ico, dic: x.dic, ulica: x.ulica, psc: x.psc, mesto: x.mesto, stat: x.stat || u.stat })}
+                        title={`${x.firma} · IČ ${x.ico} — ako pri ${x.od}`}
+                        style={{ padding: "5px 9px", borderRadius: 999, fontSize: 11.5, cursor: "pointer", border: `1px solid ${C.border}`, background: "transparent", color: C.textMuted, fontFamily: "inherit" }}>
+                        {x.firma.length > 38 ? `${x.firma.slice(0, 36)}…` : x.firma} <span style={{ color: C.textDim }}>· ako {x.od}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
               <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 8 }}>
                 <Pole label="Štát" hodnota={u.stat} nastav={(v) => setU({ ...u, stat: v })} sirka={1.4} />
                 <Pole label="Firma / meno na faktúre" hodnota={u.firma} nastav={(v) => setU({ ...u, firma: v })} sirka={2.6} placeholder={f.klient} />
