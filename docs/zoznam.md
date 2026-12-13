@@ -46,9 +46,10 @@ nezapadlo medzi úlohami bez termínu):
 
 ---
 
-## POUKAZY — čaká na výber návrhu (13. 12. 2026)
+## POUKAZY — naostro od 13. 12. 2026 (návrh A)
 
-Vianočné poukazy a balíček kúpený pre neznámeho človeka (Iva Stoklasková). Jerry rozhodol: platnosť 6 mesiacov, klient patrí tomu, kto má prvý tréning, tržba v mesiaci predaja. Návrhy A/B/C v `navrhy-kokpitu/poukazy.html` (odporúčané A: všetko v kroku Platby a balíčky). Po výbere: migrácia (tabuľka poukazov, čaká na „aplikuj“), beta, naostro.
+Workspace → Platby a balíčky → Poukazy. Jerry vybral A a pridal „faktúru“ ako spôsob platby. Bez migrácie: zoznam je vo `vzas_settings` pod kľúčom `poukazy`, platba je riadok `platby` s klientom `Poukaz P-RRRR-NN` (tržba v mesiaci predaja). Pri uplatnení sa platba prepíše na obdarovaného a balíček z cenníka vznikne od prvého tréningu po predaji. Kód je v `lib/psb/poukazy.ts`, `routes/api/poukazy.ts` a `PoukazyKarta.tsx`.
+- [ ] Prvý ostrý poukaz: over, že predaj, priradenie platby z banky a uplatnenie sedia na skutočnom prípade (Iva Stoklasková).
 
 ## NAŠLO SA PRI PREHĽADE KONVERZÁCIÍ — 2. 11. 2026
 
