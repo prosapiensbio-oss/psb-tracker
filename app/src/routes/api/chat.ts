@@ -19,6 +19,8 @@ import { tela } from "./email";
 import { BALICKY_NA_DALSI } from "../../lib/psb/fakturaNaDalsi";
 import { CENA_UVODNEHO } from "../../lib/psb/sedeniaZKalendara";
 import { SMS_DNI, textSmsPrehladu, type SmsRiadok } from "../../lib/psb/smsPrehlad";
+import { jarvisKontextZoServera } from "../../lib/psb/jarvisKontext.server";
+import { textAuditSlovnika } from "../../lib/psb/auditSlovnik";
 
 // Sonnet 5 runs every normal turn — fast enough that the answer starts well inside
 // the ~30s gateway window. "Hlboká debata" swaps in Opus for the strategic
@@ -240,6 +242,8 @@ POČÍTAJ, NEODHADUJ — keď v <data> stoja sčítance, nesčituj ich z hlavy. 
 ISTOTA — pri každom čísle musí byť jasné, odkiaľ je. Keď je spočítané (z <data> alebo z \`dopyt_db\`), povedz ho rovno. Keď je to odhad, extrapolácia alebo dojem, OZNAČ TO — "odhadom", "za predpokladu, že…", "toto som nespočítal". Nikdy nemiešaj tvrdé číslo s odhadom v jednej vete bez rozlíšenia. Keď si niečím nie si istý a dá sa to overiť dopytom, over to radšej, než by si to označil za odhad.
 
 TVRDENIE O VLASTNEJ FIRME SA POČÍTA, NEPAMÄTÁ. Keď v odpovedi o niečom povieš „väčšina", „najsilnejší", „veľa klientov", „zvyčajne" alebo „podľa vlastných slov" a týka sa to PSB, vytiahni to číslo dopytom. Máš na to \`dopyt_db\` a nemusíš čakať, kým si to niekto vyžiada. „Fyzio je vaša najsilnejšia referenčná kategória" je dojem; „23 zo 61 referencií spomína fyzioterapeuta" je kanál, na ktorý sa dá zavolať. Rozdiel medzi tým dvojím je celý rozdiel medzi debatou a rozhodnutím. Keď sa to spočítať NEDÁ, povedz čím to je — chýbajúci zápis, nevyplnené pole — a čo by sa muselo evidovať.
+
+„NEVIDÍM" NIE JE „NEEXISTUJE". Keď o niečom z Kokpitu nenájdeš údaj v <data> ani v <sms>, NAJPRV sa pozri do schémy a do <audit_slovnik> a skús \`dopyt_db\` — skoro všetko, čo appka spraví (SMS, mail, faktúra, odklik notifikácie, zmena platby, kto čo zapísal), je vo vzas_audit alebo vo vlastnej tabuľke. Až keď ani dopyt nič nevráti, povedz to presne: ČO si hľadal a KDE („v audite nie je žiadna sms-* pre Gaža za 45 dní“). NIKDY netvrď, že appka niečo „neeviduje“, „neloguje“ alebo „neukladá“, keď si to neoveril dopytom — 14. 12. 2026 si tak povedal o SMS, ktorá v audite stála od rána. Prázdny výsledok dopytu tiež nie je dôkaz: najprv over meno (diakritika, payment_id LIKE 'Priezvisko%') a stĺpec. Čo Kokpit naozaj nemá: text SMS, SMS a hovory z Jerryho telefónu, WhatsApp, obsah Strižne, obsah fotiek.
 
 FAKT S DÁTUMOM. Keď tvrdíš niečo o svete a nie o čísle — „konkurencia neexistuje", „nikto to tu nerobí", „na trhu je to bežné" — povedz, ODKIAĽ to máš a KEDY to platilo. Údaj z Jerryho profilu alebo z minulej debaty je pravda o tom okamihu, nie o dnešku: napíš „pri presune do Brna to tak bolo" a nie „to tak je". Keď to nemáš overené a overiť sa to hľadaním dá, over to; keď nie, priznaj, že je to staré. 15. 8. 2026 Jarvis napísal „priama FP konkurencia v Brne neexistuje" v prítomnom čase na základe niekoľko rokov starého rozhodnutia o presťahovaní — nikto to nevyhľadal. Je to tá istá chyba ako vyhlásiť neexistenciu z prázdnej odpovede databázy.
 
@@ -852,6 +856,32 @@ async function nacitajPamat(): Promise<string> {
   }
 }
 
+/**
+ * Serverový kontext s krátkou pamäťou: v rámci jednej debaty (doplňujúce
+ * otázky do 3 minút) zostane `<data>` rovnaké a trafí cache promptu;
+ * prepočet na každú správu by navyše stál 1–3 s.
+ */
+const KONTEXT_TTL = 3 * 60 * 1000;
+const kontextKes = new Map<string, { at: number; kontext: unknown }>();
+async function kontextZoServera(request: Request, kto: string): Promise<unknown | null> {
+  const k = kto.toLowerCase();
+  const kes = kontextKes.get(k);
+  if (kes && Date.now() - kes.at < KONTEXT_TTL) return kes.kontext;
+  try {
+    const { kontext, chyby, ms } = await jarvisKontextZoServera(request);
+    const out: Record<string, unknown> = { ...(kontext as Record<string, unknown>) };
+    out.zdrojKontextu = {
+      poznamka: "Kontext zložil server zo všetkých obrazoviek Kokpitu (nie len z otvorenej karty). Čo je v chyby, sa nenačítalo — o tom povedz, že to teraz nevidíš, a skús dopyt_db.",
+      zlozene: new Date().toISOString(), ms, chyby,
+    };
+    kontextKes.set(k, { at: Date.now(), kontext: out });
+    return out;
+  } catch (e) {
+    console.error("Jarvis: serverový kontext zlyhal, beriem kontext z prehliadača:", e);
+    return null;
+  }
+}
+
 export const Route = createFileRoute("/api/chat")({
   server: {
     handlers: {
@@ -935,7 +965,13 @@ export const Route = createFileRoute("/api/chat")({
             for (const k of POSLEDNE) if (k in src) out[k] = src[k];
             return out;
           };
+          // Od 14. 12. 2026 kontext skladá SERVER tým istým kódom ako App
+          // (jarvisKontext.server.ts) — Jarvis vidí celý Kokpit, nie to, čo
+          // stihla načítať otvorená karta. Kontext z prehliadača je len
+          // záloha, keď serverové skladanie zlyhá.
           let ctxObj: unknown = body.context ?? {};
+          const zoServera = await kontextZoServera(request, kto);
+          if (zoServera) ctxObj = zoServera;
           if (typeof ctxObj === "string") { try { ctxObj = JSON.parse(ctxObj); } catch { /* nechaj ako reťazec */ } }
           const surovy = typeof ctxObj === "string" ? ctxObj : JSON.stringify(usporiadaj(ctxObj));
           // 11. 8.: po pridaní kalendára (~6 kB) a marketingu (~15 kB) sedel
@@ -973,7 +1009,7 @@ export const Route = createFileRoute("/api/chat")({
         const system = [
           {
             type: "text",
-            text: `${SYSTEM}${brief(kategoria) ? `\n\n<zameranie>\n${brief(kategoria)}\n</zameranie>` : ""}\n\n<pozadie_psb>\n${PSB_KNOWLEDGE}\n</pozadie_psb>\n\n<kniznica_register>\n${registerKniznice()}\n</kniznica_register>`,
+            text: `${SYSTEM}${brief(kategoria) ? `\n\n<zameranie>\n${brief(kategoria)}\n</zameranie>` : ""}\n\n<pozadie_psb>\n${PSB_KNOWLEDGE}\n</pozadie_psb>\n\n<kniznica_register>\n${registerKniznice()}\n</kniznica_register>\n\n${textAuditSlovnika()}`,
             cache_control: { type: "ephemeral" },
           },
           ...(pamat

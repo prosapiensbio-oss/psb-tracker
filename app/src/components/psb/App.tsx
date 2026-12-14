@@ -67,17 +67,14 @@ import type { FakturaPredvolba } from "./VydaneFaktury";
 import { UDALOST_NAVRHU, type FakturaNavrh } from "../../lib/psb/fakturaNavrh";
 import { Prechod } from "./Prechod";
 import { buildAiContext } from "../../lib/psb/aiContext";
+import { aiKontextZ, chybajuceDokladyZ, dovodyZ, frontyZ, hodinyPolozkyZ, kontrolaBankyZ, kontrolaWebuZ, krokyZamkuZ, nezapisaneZ, prekazkyZamkuZ, pripomienkyZ, registerAllZ, registerZ, ritualsZ, uzavierkaPreAiZ, zmenyMetrikZ, type KrokUzavierky, type BalicekRiadok } from "../../lib/psb/stavAppky";
+import { spocitajPeniazeZFio, type FaPol, type FioOdpoved } from "../../lib/psb/peniazeZFio";
 import { bezAktivnehoBalicka, treningyZObochZdrojov, vMinuseKlienta } from "../../lib/psb/bezBalicka";
 import { dlznici as spocitajDlznikov } from "../../lib/psb/dlznici";
 import { platiteliaZOverridov } from "../../lib/psb/platiZa";
 import { zostavaPoPlatnosti } from "../../lib/psb/platnostZostatok";
 
 /** Riadky z `/api/balicky` a `/api/platby`, ktoré kŕmia fronty Workspace. */
-type BalicekRiadok = {
-  klient: string; nazov: string; hodiny: number | null; platnost_od: string;
-  platnost_do: string | null; cena_czk: number | null; zdroj: string; zrusene_at: string | null;
-  poznamka?: string | null;
-};
 type PlatbaRiadok = { klient: string; datum: string; suma_czk: number; zrusene_at: string | null; vopred?: number | null };
 import { Assistant, useAssistantChat } from "./Assistant";
 import { REKLAMA_AGENT } from "./ReklamaDozor";
@@ -161,17 +158,7 @@ export type Actions = {
 
 // Deep-link from Dashboard click-throughs: focus one week (Tréningy → Prehľad) or one month (Financie → Zárobky).
 /** Jeden krok mesačnej uzávierky. */
-export type KrokUzavierky = {
-  id: string;
-  label: string;
-  hotovo: boolean;
-  /** Krátka veta o stave — „658 pohybov" alebo „chýba výpis". */
-  detail: string;
-  tab?: string;
-  sub?: string;
-  /** Čo na cieľovej obrazovke otvoriť — inak človek dopadne na zoznam. */
-  focus?: NavFocus;
-};
+export type { KrokUzavierky } from "../../lib/psb/stavAppky";
 
 export type NavFocus = {
   week?: string; month?: string; client?: string; trainer?: string; nonce?: number;
@@ -308,11 +295,6 @@ const FIRMA_SEKCIE: { id: string; label: string; icon: string; tab: string; sekc
   { id: "mesiac", label: "Výsledky", icon: "barChart", tab: "mesiac" },
 ];
 
-/** Meno dodávateľa/protistrany na porovnanie: malé písmená, bez diakritiky,
- *  nepísmenové znaky na medzery. Slúži párovaniu bankového pohybu s faktúrou —
- *  dodávateľ faktúry sa musí nájsť v protistrane pohybu (viď kandidatiB). */
-const normDodavatel = (s?: string) =>
-  (s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 
 /** Staré podzáložky Marketingu → nové. Nikdy sa nemažú. */
 const MKT_ALIAS: Record<string, string> = { algoritmus: "kanaly", dosah: "obsah" };
@@ -401,19 +383,6 @@ type Miesto = {
 };
 
 
-/**
- * Moja dochádzka do registra (14. 11. 2026). Mimo bloku peňažných kontrol:
- * tie patria Jerrymu, toto majiteľovi aktivity (Box môže mať aj Terezka).
- */
-function registerDochadzky(
-  v: { d: DataDochadzky; udalosti: UdalostDochadzky[] },
-  ack: Parameters<typeof stavPolozkyRegistra>[1],
-) {
-  return polozkyDochadzky(v.d, v.udalosti, terazPraha()).map((p) => ({
-    key: p.key, category: "Anomália" as const, tone: p.tone, title: p.title, detail: p.detail, priority: 30,
-    client: "workspace|dochadzka", trener: p.kto, ...stavPolozkyRegistra(p.key, ack, "dochadzka"),
-  }));
-}
 
 export function PSBApp() {
   // Zvolená paleta sa musí nasadiť pri ŠTARTE appky.
@@ -1494,10 +1463,7 @@ export function PSBApp() {
 
   // Kalendár ide do registra spolu s dátami: bez neho appka verí len exportu
   // z PTmindera a hlási „14 dní bez tréningu" na klienta, ktorý bol včera.
-  const register = useMemo(
-    () => deriveRegister(data, clients, sixM, capacity, { udalosti: kalUdalosti, zmeny: kalZmeny, buduce: buduceTreningy }),
-    [data, clients, sixM, capacity, kalUdalosti, kalZmeny, buduceTreningy],
-  );
+  const register = useMemo(() => registerZ({ buduceTreningy, capacity, clients, data, kalUdalosti, kalZmeny, sixM }), [data, clients, sixM, capacity, kalUdalosti, kalZmeny, buduceTreningy]);
 
   const [bankaPrijmy, setBankaPrijmy] = useState<Record<string, number>>({});
   const [btcPrijmy, setBtcPrijmy] = useState<Record<string, number>>({});
@@ -1606,67 +1572,6 @@ export function PSBApp() {
     // „Metricool" ostal neodškrtnutý až do obnovenia stránky (5. 10. 2026).
   }, [dataHotove, odtlacokNahrati]);
 
-/**
- * Ktoré faktúry dokopy tvoria jednu platbu.
- *
- * Jeden nákup sa často rozpadne na viac dokladov — Alza rozdelí objednávku
- * podľa skladov a z 2 588 Kč zaplatených naraz sú tri faktúry (2 202 + 175 +
- * 199). Párovanie jedna platba = jedna faktúra ich nikdy nenájde a náklad
- * zostane mimo výkazu.
- *
- * Hľadá sa najmenšia skupina, ktorá sa do tolerancie trafí. Prehľadáva sa
- * úplne, ale len medzi dokladmi v okne ±7 dní a najviac po štvoriciach —
- * väčšia objednávka sa rozpadne zriedka a kombinácií by inak boli tisíce.
- */
-function skupinaFaktur(
-  kandidati: { cislo: string; celkom: number; datum: string; dodavatel: string }[],
-  ciel: number,
-  tolerancia: number,
-): string[] | null {
-  // Skupina smie vzniknúť LEN z jednej objednávky: rovnaký dodávateľ, rovnaký
-  // deň. To je totiž jediné, čo rozdelená objednávka naozaj znamená — Alza
-  // rozseká jeden nákup podľa skladov, nie naprieč týždňami a obchodmi.
-  //
-  // Bez tohto pravidla vznikajú náhodné súčty. Bankový pohyb 759 Kč z 27. 7.
-  // si takto vzal faktúry 399 Kč z 1. 8. a 359 Kč z 21. 7. — dokopy 758 Kč,
-  // do koruny presne, a pritom spolu nemajú nič. Tá 399 patrila platbe
-  // bitcoinom a tá zostala bez dokladu. Pri dvoch stovkách pohybov a hŕstke
-  // faktúr je taká zhoda skôr pravidlom než výnimkou.
-  const jednaObjednavka = (c: typeof kandidati) =>
-    c.length < 2 || c.every((x) => x.datum === c[0].datum && x.dodavatel === c[0].dodavatel);
-  // Rozhoduje ODCHÝLKA, až potom počet faktúr.
-  //
-  // Prvá verzia uprednostňovala menšiu skupinu a mýlila sa: platba 2 588 Kč
-  // z 25. 7. si vybrala dvojicu 359 + 2 202 (odchýlka 27) namiesto správnej
-  // trojice 2 202 + 175 + 199 (odchýlka 12), lebo dvojica je „menšia".
-  // Tá 359 pritom patrila k inej platbe, ktorá potom zostala nespárovaná.
-  // Suma je tvrdý údaj, počet dokladov je len tvar objednávky.
-  let najlepsia: { cisla: string[]; odchylka: number } | null = null;
-  const zvaz = (polozky: typeof kandidati, sucet: number) => {
-    const odchylka = Math.abs(sucet - ciel);
-    if (odchylka > tolerancia) return;
-    if (!jednaObjednavka(polozky)) return;
-    const cisla = polozky.map((x) => x.cislo);
-    if (!najlepsia || odchylka < najlepsia.odchylka - 0.005 || (Math.abs(odchylka - najlepsia.odchylka) <= 0.005 && cisla.length < najlepsia.cisla.length)) {
-      najlepsia = { cisla, odchylka };
-    }
-  };
-  const n = Math.min(kandidati.length, 12);
-  const K = kandidati;
-  for (let i = 0; i < n; i++) {
-    zvaz([K[i]], K[i].celkom);
-    for (let j = i + 1; j < n; j++) {
-      zvaz([K[i], K[j]], K[i].celkom + K[j].celkom);
-      for (let k = j + 1; k < n; k++) {
-        zvaz([K[i], K[j], K[k]], K[i].celkom + K[j].celkom + K[k].celkom);
-        for (let l = k + 1; l < n; l++) {
-          zvaz([K[i], K[j], K[k], K[l]], K[i].celkom + K[j].celkom + K[k].celkom + K[l].celkom);
-        }
-      }
-    }
-  }
-  return najlepsia ? (najlepsia as { cisla: string[] }).cisla : null;
-}
 
   // Náklady od júla 2026 tečú z banky — Excel končí júnom. Sčítajú sa výdavky
   // podľa kategórie a mesiaca a zapíšu sa do P&L; staršie mesiace zostávajú
@@ -1684,388 +1589,31 @@ function skupinaFaktur(
     if (!dataHotove) return;
     void fetch("/api/fio", { credentials: "same-origin" })
       .then((r) => r.json())
-      .then(async (j: { pohyby?: { datum: string; suma: number; kategoria: string; protistrana?: string; poznamka?: string; typ?: string; kluc?: string; potvrdene?: boolean; vlozene?: string }[]; pravidla?: PravidloNaKontrolu[] }) => {
-        // Faktúry ROZPISUJÚ bankový pohyb, nenahrádzajú ho. Nákup z Alzy je
-        // v banke ako jedna suma a na faktúre ako trinásť položiek — keby sa
-        // pripočítalo oboje, náklad by bol dvojnásobný. Preto sa spárovaný
-        // pohyb do P&L nezapočíta a namiesto neho idú položky faktúry.
-        type FaPol = { faktura: string; dodavatel: string; datum: string; cena: number; kategoria: string; nazov?: string; potvrdene?: string | null };
+      .then(async (j: FioOdpoved) => {
+        // Výpočet žije v lib/psb/peniazeZFio.ts — volá ho aj server pre Jarvisa.
         const fa: FaPol[] = await fetch("/api/faktury", { credentials: "same-origin" })
           .then((r) => r.json())
           .then((x: { polozky?: FaPol[] }) => x.polozky || [])
           .catch(() => [] as FaPol[]);
-        const doklady = new Map<string, { datum: string; celkom: number; polozky: FaPol[] }>();
-        {
-          const nez: Record<string, number> = {};
-          const poMesiacoch: Record<string, Set<string>> = {};
-          const caka: Record<string, Set<string>> = {};
-          for (const p of fa) {
-            const m = String(p.datum).slice(0, 7);
-            // Doprava a zľavy („Nehmotný produkt …") sa v kroku Alza zbalia
-            // a kategóriu nikdy nedostanú — keby sa počítali, číslo by sa
-            // nikdy nedostalo na nulu a krok uzávierky by sa nedal zavrieť.
-            // Vybavený doklad sa nepočíta vôbec — je uzavretý.
-            if (!p.kategoria && !jeNehmotny(p.nazov || "") && !p.potvrdene) nez[m] = (nez[m] || 0) + 1;
-            (poMesiacoch[m] ||= new Set()).add(p.faktura);
-            if (!p.potvrdene) (caka[m] ||= new Set()).add(p.faktura);
-          }
-          setFakturyNezaradene(nez);
-          setFakturyMesiaca(Object.fromEntries(Object.entries(poMesiacoch).map(([m, v]) => [m, v.size])));
-          setFakturyNepotvrdene(Object.fromEntries(Object.entries(caka).map(([m, v]) => [m, v.size])));
-        }
-        for (const p of fa) {
-          const e = doklady.get(p.faktura) || { datum: p.datum, celkom: 0, polozky: [] as FaPol[] };
-          e.celkom += p.cena;
-          e.polozky.push(p);
-          doklady.set(p.faktura, e);
-        }
-        // Položka bez kategórie dedí prevažujúcu kategóriu svojho dokladu.
-        //
-        // Alza píše zľavy a dopravu ako samostatné riadky („Sleva 15 % k
-        // položce…", −104,85 Kč) a tie pri kategorizácii ľahko zostanú prázdne.
-        // Zahodiť ich znamená zapísať tovar za cenu PRED zľavou: augustové
-        // faktúry tak boli v P&L o 145 Kč drahšie, než koľko z peňaženky
-        // naozaj odišlo. Zľava patrí k tovaru, ktorý zlacnela — teda do jeho
-        // kategórie. Doklad, ktorý nemá kategorizované vôbec nič, sa nemení:
-        // tam nie je od čoho dediť a mlčať je čestnejšie než hádať.
-        for (const d of doklady.values()) {
-          const vahy: Record<string, number> = {};
-          for (const p of d.polozky) if (p.kategoria && p.kategoria !== "mimo") vahy[p.kategoria] = (vahy[p.kategoria] || 0) + Math.abs(p.cena);
-          const hlavna = Object.entries(vahy).sort((a, b) => b[1] - a[1])[0]?.[0];
-          if (!hlavna) continue;
-          for (const p of d.polozky) if (!p.kategoria) p.kategoria = hlavna;
-        }
-        const pouzite = new Set<string>();
-        const fakturyKPohybom: Record<string, { cisla: string[]; poloziek: number }> = {};
-
-        /**
-         * Jedna položka faktúry → správna kopa.
-         *
-         * Revízia našla, že položky s kategóriou `vyplaty.*` sa vo VŠETKÝCH
-         * troch párovacích slučkách ticho zahadzovali — neboli náklad, neboli
-         * výplata, neboli nič. Terezkina kozmetika na júlových faktúrach
-         * (1 242,27 Kč) tak zmizla z výkazu úplne: zisk bol o toľko vyšší
-         * a jej vybraté o toľko nižšie. Nákup osobnej veci na firemnú kartu
-         * je pritom výplata v naturáliách a patrí do „poslané".
-         */
-        const zapocitajPolozku = (mk: string, pol: FaPol, popis: string, doklad: string) => {
-          if (!pol.kategoria || pol.kategoria === "mimo" || pol.kategoria === PRESUN || pol.kategoria === REZERVA_FIRMY) return;
-          if (pol.kategoria.startsWith("vyplaty")) {
-            const v = (vyplaty[mk] ||= { jerry: 0, terezka: 0 });
-            if (pol.kategoria === "vyplaty.jerry") v.jerry += pol.cena;
-            else if (pol.kategoria === "vyplaty.terezka") v.terezka += pol.cena;
-            else { v.jerry += pol.cena / 2; v.terezka += pol.cena / 2; }
-            return;
-          }
-          (sumy[mk] ||= {});
-          sumy[mk][pol.kategoria] = (sumy[mk][pol.kategoria] || 0) + pol.cena;
-          pridajDoRozpisu(rozpis, mk, pol.kategoria, { datum: String(pol.datum).slice(0, 10), popis, suma: pol.cena, zdroj: "faktura", doklad });
-        };
-
-        const sumy: Record<string, Record<string, number>> = {};
-        // Súčty nestačia na kontrolu dvojitého zápisu — tá potrebuje vedieť,
-        // koľko pohybov za tým číslom stojí a odkiaľ prišli.
-        const pohybyPodla: Record<string, Record<string, Pohyb[]>> = {};
-        const vyplaty: Record<string, { jerry: number; terezka: number }> = {};
-        // Rozpis sa plní pri tom istom prechode ako súčty — inak by sa to, čo
-        // tabuľka ukáže po rozkliknutí, mohlo rozísť s číslom nad ním.
-        const rozpis: Record<string, PohybZaBunku[]> = {};
-        const prijmyBanka: Record<string, number> = {};
-        // Ručný príjem (úvodný v hotovosti) — plní ho split s cieľom `prijem`.
-        const rucnePrijmy: Record<string, number> = {};
-        // Zaradí JEDNU časť pohybu (rozdeleného alebo priradeného) na jej cieľ.
-        // `ciastka` je so znamienkom: záporná = výdavok, kladná = príjem/vrátenie.
-        // Vďaka tomu vrátenie (kladná časť na nákladový cieľ) ten náklad odčíta.
-        const zaradCiast = (mk: string, ciel: string, ciastka: number, meta: { datum: string; popis: string }) => {
-          if (!ciel || ciel === "mimo" || ciel === PRESUN || ciel === REZERVA_FIRMY) return;  // osobné mimo P&L a presuny medzi vlastnými peniazmi
-          if (ciel.startsWith(PRIJEM)) {
-            // Od mesiaca, keď sú peniaze z Kokpitu (`data.peniazeOd`), je
-            // úvodný v hotovosti PLATBA klienta vo vlastnej evidencii — ako
-            // ručný príjem by sa v P&L započítal druhýkrát.
-            if (!(peniazeOdRef.current && mk >= peniazeOdRef.current)) rucnePrijmy[mk] = (rucnePrijmy[mk] || 0) + ciastka;
-            return;
-          }
-          if (ciel.startsWith("vyplaty")) {
-            const v = (vyplaty[mk] ||= { jerry: 0, terezka: 0 });
-            const suma = -ciastka;                              // výdavok → +, vrátenie → −
-            if (ciel === "vyplaty.jerry") v.jerry += suma;
-            else if (ciel === "vyplaty.terezka") v.terezka += suma;
-            else { v.jerry += suma / 2; v.terezka += suma / 2; }
-            return;
-          }
-          (sumy[mk] ||= {});
-          sumy[mk][ciel] = (sumy[mk][ciel] || 0) + -ciastka;    // výdavok → +náklad, vrátenie → −náklad
-          pridajDoRozpisu(rozpis, mk, ciel, { datum: meta.datum, popis: meta.popis, suma: -ciastka, zdroj: "banka" });
-        };
-        for (const p of j.pohyby || []) {
-          // Rozdelený/priradený pohyb má prednosť pred bežným zaradením:
-          // split telefónu (50/50), ručný príjem, vrátenie od Alzy. Je to
-          // VÝSLOVNÝ opt-in podľa dedup_key, takže sa netýka pohybov, ktorých
-          // sa Jerry nedotkol — automatická kategória na kladnom riadku P&L
-          // ticho nemení.
-          const split = p.kluc ? pohybSplits[p.kluc] : undefined;
-          if (platnySplit(split)) {
-            const mk = String(p.datum).slice(0, 7);
-            // Príchodzí pohyb (vrátenie) aj tak patrí do kontrolného súčtu.
-            if (p.suma > 0) prijmyBanka[mk] = (prijmyBanka[mk] || 0) + p.suma;
-            const popis = [p.protistrana, p.poznamka].filter(Boolean).join(" · ") || (p.suma > 0 ? "vrátenie / príjem" : "bankový pohyb");
-            for (const c of rozdelPohyb(p.suma, split)) zaradCiast(mk, c.ciel, c.ciastka, { datum: String(p.datum).slice(0, 10), popis });
-            continue;
-          }
-          // Príchodzie pohyby sa do nákladov nerátajú, ale sčítať ich treba —
-          // sú jediné nezávislé svedectvo o tom, čo naozaj prišlo, a jediný
-          // spôsob, ako skontrolovať PTminder.
-          // Príchodzí pohyb s kategóriou výdavku je VRÁTENIE toho výdavku
-          // („Chata vratenie" +11 000 ako vyplaty.jerry, 20. 10. 2026) —
-          // ide ďalej ako výdavok so záporným znamienkom, aby ho znížil.
-          const vratenie = p.suma > 0 && jeVratenieVydavku(p.kategoria, String(p.datum).slice(0, 7));
-          if (p.suma > 0) {
-            // VŠETKY príchodzie pohyby, bez ohľadu na kategóriu.
-            //
-            // Pôvodne som vynechával kôš „mimo" v domnienke, že sa tým dá
-            // kontrola umlčať. To bolo naopak: pri VÝDAVKU znamená „mimo"
-            // súkromný nákup, ktorý do P&L nepatrí, ale pri PRÍJME znamená
-            // „toto je duplicita PTmindera, nerátaj to druhýkrát ako tržbu".
-            // Peniaze na účet aj tak prišli. Keď Jerry tých 31 júlových
-            // platieb zaradil, kontrola prestala vidieť banku úplne a ohlásila
-            // dieru 181 962 Kč, ktorá neexistuje.
-            const mkP = String(p.datum).slice(0, 7);
-            prijmyBanka[mkP] = (prijmyBanka[mkP] || 0) + p.suma;
-            // Predaj produktu / iný príjem (nie platba klienta) → Iné príjmy,
-            // ale až od mesiaca tržieb z Kokpitu; predtým je v PTminderi.
-            if (prijemDoPnl(p.kategoria, mkP, peniazeOdRef.current)) rucnePrijmy[mkP] = (rucnePrijmy[mkP] || 0) + p.suma;
-            if (!vratenie) continue;
-          }
-          if (!vratenie && (p.suma >= 0 || !p.kategoria || p.kategoria === "mimo" || p.kategoria === PRESUN || p.kategoria === REZERVA_FIRMY)) continue;
-          const mk = String(p.datum).slice(0, 7);
-          if (p.kategoria.startsWith("vyplaty")) {
-            const v = (vyplaty[mk] ||= { jerry: 0, terezka: 0 });
-            // Výplata bez určenia a spoločná sa delí na polovicu — inak by celá
-            // pristála jednému a dlh druhého by sa rozišiel s realitou.
-            if (p.kategoria === "vyplaty.jerry") v.jerry += -p.suma;
-            else if (p.kategoria === "vyplaty.terezka") v.terezka += -p.suma;
-            else { v.jerry += -p.suma / 2; v.terezka += -p.suma / 2; }
-            continue;
-          }
-          // Sedí tento pohyb na niektorý doklad? Suma do koruny, dátum do
-          // siedmich dní — karta sa zúčtuje o pár dní neskôr než nákup.
-          //
-          // Aj tu môže jedna platba pokrývať VIAC faktúr: Alza rozdelí
-          // objednávku podľa skladov a z jedného stiahnutia z karty sú tri
-          // doklady. Tolerancia zostáva korunová — skupina, ktorá dá presne
-          // zaplatenú sumu, je takmer isto tá správna.
-          //
-          // ALE dodávateľ MUSÍ sedieť s protistranou pohybu. Suma do koruny sama
-          // nestačí: 8. 9. 2026 sa PTminder (−2 266,37 Kč, 2. 8.) spároval s Alza
-          // faktúrou 4027438058 (2 266 Kč, 1. 8.), lebo sedeli na korunu a dátum.
-          // Výsledok: PTminder zmizol z `fixne.apps.ptminder` (falošná anomália
-          // „nedorazil") a jeho náklad sa zaúčtoval pod Alza položky. Párovanie
-          // je nástroj na rozbitie ALZA platby na položky — patrí len k platbe
-          // tomu istému dodávateľovi. „Alza" v protistrane áno, „PTMINDER" nie.
-          const protiN = normDodavatel(p.protistrana);
-          const dodavatelSedi = (dod: string) =>
-            normDodavatel(dod).split(" ").filter((t) => t.length >= 4).some((t) => protiN.includes(t));
-          let rozpisany = false;
-          const kandidatiB = [...doklady.entries()]
-            .filter(([c, d]) => !pouzite.has(c)
-              && Math.abs(Date.parse(p.datum) - Date.parse(d.datum)) / 86400000 <= 7
-              && dodavatelSedi(d.polozky[0]?.dodavatel || ""))
-            .map(([c, d]) => ({ cislo: c, celkom: d.celkom, datum: d.datum, dodavatel: d.polozky[0]?.dodavatel || "" }));
-          // Vrátenie sa s faktúrou nepáruje — doklad patrí k pôvodnému výdavku.
-          const skupinaB = vratenie ? null : skupinaFaktur(kandidatiB, -p.suma, 1);
-          for (const cislo of skupinaB || []) {
-            const d = doklady.get(cislo);
-            if (!d) continue;
-            pouzite.add(cislo);
-            for (const pol of d.polozky) zapocitajPolozku(mk, pol, `${pol.dodavatel ? `${pol.dodavatel} — ` : ""}${pol.nazov || "položka faktúry"}`, cislo);
-            rozpisany = true;
-            if (p.kluc) {
-              const z = (fakturyKPohybom[p.kluc] ||= { cisla: [], poloziek: 0 });
-              z.cisla.push(cislo);
-              z.poloziek += d.polozky.length;
-            }
-          }
-          if (rozpisany) continue;
-          (sumy[mk] ||= {});
-          sumy[mk][p.kategoria] = (sumy[mk][p.kategoria] || 0) + -p.suma;
-          pridajDoRozpisu(rozpis, mk, p.kategoria, {
-            datum: String(p.datum).slice(0, 10),
-            // Protistrana je meno, poznámka je text platby — spolu dávajú riadok,
-            // v ktorom sa Jerry vie orientovať bez otvárania banky.
-            popis: [p.protistrana, p.poznamka].filter(Boolean).join(" · ") || "bankový pohyb",
-            suma: -p.suma, zdroj: "banka",
-          });
-          // Aj jednotlivé pohyby, nielen súčet — kontrola dvojitého zápisu
-          // potrebuje vedieť, koľko ich za tým číslom stojí a odkiaľ prišli.
-          ((pohybyPodla[mk] ||= {})[p.kategoria] ||= []).push({
-            datum: String(p.datum).slice(0, 10),
-            suma: -p.suma,
-            hotovost: p.typ === "hotovosť",
-            popis: [p.protistrana, p.poznamka].filter(Boolean).join(" · ") || "",
-          });
-        }
-        // ── Faktúry zaplatené bitcoinom ──────────────────────────────────
-        //
-        // Až doteraz sa náklad z faktúry dostal do P&L jedine tak, že sa
-        // faktúra spárovala s BANKOVÝM pohybom. Faktúra zaplatená z peňaženky
-        // žiadny bankový pohyb nemá — takže sa nikdy nenavštívila a jej náklad
-        // do výkazu nedorazil. Doklad v appke bol, číslo v P&L nie.
-        //
-        // Zdrojom pravdy zostáva FAKTÚRA (má položky aj kategórie); výber
-        // z peňaženky je len dôkaz, že sa zaplatilo, a kedy. Preto sa páruje
-        // rovnako ako bankový pohyb, len s väčšou toleranciou: suma v Kč sa
-        // prepočítava kurzom v čase transakcie, takže na korunu sedieť nemusí.
-        const bezDokladu: BtcNakup[] = [];
-        // Ručne potvrdené páry sa spracujú PRVÉ a ich faktúry sa zamknú —
-        // automatika ich potom nemá ako priradiť inam.
-        const rucne = new Set<string>();
-        for (const [idStr, cisla] of Object.entries(btcParovanie)) {
-          const nak = Object.values(btcNakupy).flat().find((x) => String(x.id) === idStr);
-          if (!nak) continue;
-          const mk = String(nak.datum).slice(0, 7);
-          if (mk < PRVY_MESIAC_Z_FIO) continue;
-          rucne.add(idStr);
-          for (const cislo of cisla) {
-            const d = doklady.get(cislo);
-            if (!d || pouzite.has(cislo)) continue;
-            pouzite.add(cislo);
-            for (const pol of d.polozky) zapocitajPolozku(mk, pol, `${pol.nazov || pol.dodavatel || "položka"} · zaplatené bitcoinom (spárované ručne)`, cislo);
-          }
-        }
-        // CHRONOLOGICKY, od najstaršej platby.
-        //
-        // Kniha vracia platby od najnovšej a v tomto poradí sa aj párovali —
-        // platba z 1. augusta si tak stihla vziať faktúry z 25. júla (sú v okne
-        // ±7 dní), júlová platba potom siahla po faktúre z 21. 7. a tá
-        // najstaršia zostala bez dokladu. Reťaz posunutých priradení.
-        //
-        // Od najstaršej to nenastane: každá platba si najprv nájde svoje
-        // vlastné doklady a ďalšia berie až to, čo naozaj zostalo.
-        const vsetkyNakupy = Object.values(btcNakupy).flat()
-          .slice()
-          .sort((a, b) => String(a.datum).localeCompare(String(b.datum)));
-        {
-          // DÁTUM je prvé kritérium (Jerry, 6. 9. 2026): keď na deň pripadá
-          // jediná BTC platba, patria jej všetky blízke doklady toho dňa — Alza
-          // jednu objednávku roztrhne na viac dokladov, lebo nevie dodať všetko
-          // naraz. Suma je len KONTROLA (výber z peňaženky sa od faktúry líši
-          // o poplatok/spread a presne nikdy nesedí), rozlišuje len vtedy, keď
-          // je platieb v deň viac. Logika je v `dokladyPreBtcPlatbu` s testami.
-          const platiebVDen = platiebPodlaDni(
-            vsetkyNakupy
-              .filter((n) => (n.czk || 0) && !rucne.has(String(n.id)) && !/konsolid/i.test(n.poznamka || "") && String(n.datum).slice(0, 7) >= PRVY_MESIAC_Z_FIO)
-              .map((n) => n.datum),
-          );
-          for (const nakup of vsetkyNakupy) {
-            const czk = nakup.czk || 0;
-            if (!czk) continue;
-            if (rucne.has(String(nakup.id))) continue; // človek už rozhodol
-            // Konsolidácia peňaženky (Muun zlúči drobné UTXO do jedného) NIE JE
-            // nákup — je to interný presun, ktorý kniha zapíše ako výber. Nemá
-            // faktúru a do nákladov nepatrí, tak ho medzi „bez dokladu" nehádž.
-            if (/konsolid/i.test(nakup.poznamka || "")) continue;
-            const mk = String(nakup.datum).slice(0, 7);
-            if (mk < PRVY_MESIAC_Z_FIO) continue;
-            // Blízke nepoužité doklady: ±3 dni (rozdelená objednávka sa fakturuje
-            // aj o deň-dva neskôr). Užšie než predtým — dátum teraz rozhoduje.
-            const blizke = [...doklady.entries()]
-              .filter(([c, dd]) => !pouzite.has(c) && Math.abs(Date.parse(nakup.datum) - Date.parse(dd.datum)) / 86400000 <= 3)
-              .map(([c, dd]) => ({ cislo: c, celkom: dd.celkom, datum: dd.datum, dodavatel: dd.polozky[0]?.dodavatel || "" }));
-            const skupina = blizke.length ? dokladyPreBtcPlatbu(nakup.datum, czk, blizke, platiebVDen, skupinaFaktur) : [];
-            if (!skupina.length) { bezDokladu.push(nakup); continue; }
-            for (const cislo of skupina) {
-              const dd = doklady.get(cislo);
-              if (!dd) continue;
-              pouzite.add(cislo);
-              for (const pol of dd.polozky) zapocitajPolozku(mk, pol, `${pol.nazov || pol.dodavatel || "položka"} · zaplatené bitcoinom${skupina.length > 1 ? ` (${skupina.length} dokladov naraz)` : ""}`, cislo);
-            }
-          }
-        }
-        // Ktoré výbery z peňaženky nenašli doklad — zoznam sa plní priamo pri
-        // párovaní, nie dodatočným hľadaním. Predtým sa to skúšalo znova a
-        // s inou logikou, takže výsledky sa mohli rozísť.
-        // POZOR na rozdiel: `btcBezDokladu` je zoznam platieb, ktoré doklad
-        // naozaj nemajú — z neho sa robí upozornenie a podmienka uzávierky.
-        // Ručne spárované idú zvlášť: na obrazovku párovania patria (inak sa
-        // raz potvrdený pár nedá opraviť), ale medzi „bez faktúry" nie.
-        //
-        // Prvá verzia ich zlievala do jedného poľa a uzávierka potom hlásila
-        // „2× platba bez faktúry", hoci tá istá obrazovka o riadok nižšie
-        // tvrdila, že každá platba svoj doklad má. Dva protichodné údaje
-        // z jedného zdroja sú horšie než jeden chýbajúci.
-        const rucneNakupy = Object.keys(btcParovanie)
-          .map((id) => Object.values(btcNakupy).flat().find((x) => String(x.id) === id))
-          .filter((x): x is BtcNakup => !!x && String(x.datum).slice(0, 7) >= PRVY_MESIAC_Z_FIO);
-        setBtcBezDokladu(bezDokladu);
-        setBtcSparovane(rucneNakupy.sort((a, b) => String(b.datum).localeCompare(String(a.datum))));
-        // Doklady, ktoré nikto nepoužil — ponuka pre ručné spárovanie.
-        // Do ponuky patria aj doklady, ktoré drží niektorý ručný pár — inak by
-        // sa z už potvrdeného spárovania nedalo nič odobrať ani doplniť.
-        const drziRucne = new Set(Object.values(btcParovanie).flat());
-        // Do ponuky idú VŠETKY doklady, nielen voľné. Automat páruje nenásytne
-        // a vie faktúru prideliť nesprávnej platbe; potom tá správna platba
-        // zostane „bez dokladu" a jej faktúra sa v ponuke neukáže — človek ju
-        // nemá ako prebrať (Jerry, 5. 9. 2026). `obsadena` = automat ju drží pri
-        // inej platbe; zaškrtnutím sa ručne presunie sem a automat ju už obíde.
-        setVolneFaktury(
-          [...doklady.entries()]
-            .map(([c, d]) => ({ cislo: c, datum: d.datum, celkom: Math.round(d.celkom * 100) / 100, dodavatel: d.polozky[0]?.dodavatel || "", obsadena: pouzite.has(c) && !drziRucne.has(c) }))
-            .sort((a, b) => b.datum.localeCompare(a.datum)),
-        );
-
-        if (nastavRozpis(rozpis)) setFioTik((x) => x + 1);
-        // Zošit sa pozná podľa typu pohybu — mesiac netreba pýtať, vyplýva z
-        // dátumov, ktoré sa pri prepise potvrdzujú.
-        setHotovostMesiace(new Set(
-          (j.pohyby || []).filter((x) => x.typ === "hotovosť").map((x) => String(x.datum).slice(0, 7)),
-        ));
-        setHotovostPosledny(() => {
-          const m: Record<string, string> = {};
-          for (const x of j.pohyby || []) {
-            if (x.typ !== "hotovosť") continue;
-            const d = String(x.datum).slice(0, 10), k = d.slice(0, 7);
-            if (!m[k] || d > m[k]) m[k] = d;
-          }
-          return m;
-        });
-        // Sumy si drží aj React — register z nich robí kontrolu „čo nedorazilo"
-        // a „čo nesedí s Excelom". Bez toho by o nich vedel len model.
-        setBankaSumy(sumy);
-        // Oranžové fajky po mesiacoch — krok Fio v uzávierke je hotový, až
-        // keď ich v mesiaci niet (Jerry, 7. 10. 2026). Nezaradené sa rátajú
-        // tiež: bez kategórie výdavok v P&L nie je vôbec.
-        const naPotvrdenie: Record<string, number> = {};
-        const naPotvrdenieKto: Record<string, string[]> = {};
-        for (const p of j.pohyby || []) {
-          const maSplit = !!(p.kluc && platnySplit(pohybSplits[p.kluc]));
-          if (cakaNaPotvrdenie({ ...p, rozpisanyFakturou: !!(p.kluc && fakturyKPohybom[p.kluc]) }, maSplit) || patriDoFiltra(p, "nezaradene", maSplit)) {
-            const mk = String(p.datum).slice(0, 7);
-            naPotvrdenie[mk] = (naPotvrdenie[mk] || 0) + 1;
-            const filter = !p.kategoria ? "Nezaradené"
-              : patriDoFiltra(p, "vyplaty", maSplit) ? "Výplaty" : patriDoFiltra(p, "sukromne", maSplit) ? "Súkromné" : "Náklady";
-            (naPotvrdenieKto[mk] ||= []).push(`${fmtDMY(String(p.datum).slice(0, 10))} ${String(p.protistrana || p.poznamka || "").split(" · ")[0].slice(0, 40)} ${Math.round(Math.abs(p.suma)).toLocaleString("cs-CZ")} Kč (filter ${filter})`);
-          }
-        }
-        setBankaNaPotvrdenie(naPotvrdenie);
-        setBankaNaPotvrdenieKto(naPotvrdenieKto);
-        setFakturyPohybov(fakturyKPohybom);
-        setBankaPohyby(pohybyPodla);
-        // Rozdelený pohyb (split) rozhoduje rozdelením, nie kategóriou — pravidlo
-        // sa ho netýka. Ostatné výdavky idú celé, aj potvrdené: hromadné
-        // potvrdenie „história" (7. 10. 2026) skrylo presne takýto pohyb.
-        setPravidloNesedi(nesediSPravidlom(
-          (j.pohyby || [])
-            .filter((p) => !(p.kluc && platnySplit(pohybSplits[p.kluc])))
-            .map((p) => ({ ...p, datum: String(p.datum).slice(0, 10), kluc: p.kluc || "" })),
-          j.pravidla || [],
-        ));
-        setBankaPrijmy(prijmyBanka);
-        // Rozpis má odteraz vlastnú verziu (nastavRozpis vyššie), takže sa
-        // netreba spoliehať na tik „pre istotu".
-        if (nastavNakladyZFio(sumy, vyplaty)) setFioTik((x) => x + 1);
-        // Ručný príjem berie CELÝ obraz z tohto prechodu — mesiac bez neho sa
-        // vynuluje, takže zrušené priradenie nenechá po sebe starú sumu.
-        if (nastavRucnePrijmy(rucnePrijmy)) setFioTik((x) => x + 1);
+        const r = spocitajPeniazeZFio(j, fa, { pohybSplits, btcParovanie, btcNakupy, peniazeOd: peniazeOdRef.current });
+        setFakturyNezaradene(r.fakturyNezaradene);
+        setFakturyMesiaca(r.fakturyMesiaca);
+        setFakturyNepotvrdene(r.fakturyNepotvrdene);
+        setBtcBezDokladu(r.btcBezDokladu);
+        setBtcSparovane(r.btcSparovane);
+        setVolneFaktury(r.volneFaktury);
+        if (nastavRozpis(r.rozpis)) setFioTik((x) => x + 1);
+        setHotovostMesiace(r.hotovostMesiace);
+        setHotovostPosledny(r.hotovostPosledny);
+        setBankaSumy(r.sumy);
+        setBankaNaPotvrdenie(r.naPotvrdenie);
+        setBankaNaPotvrdenieKto(r.naPotvrdenieKto);
+        setFakturyPohybov(r.fakturyKPohybom);
+        setBankaPohyby(r.pohybyPodla);
+        setPravidloNesedi(r.pravidloNesedi);
+        setBankaPrijmy(r.prijmyBanka);
+        if (nastavNakladyZFio(r.sumy, r.vyplaty)) setFioTik((x) => x + 1);
+        if (nastavRucnePrijmy(r.rucnePrijmy)) setFioTik((x) => x + 1);
       })
       .catch(() => {});
   }, [dataHotove, data.peniazeOd, btcNakupy, btcParovanie, pohybSplits, penazVerzia]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -2088,282 +1636,9 @@ function skupinaFaktur(
     [data.anomalyAck],
   );
 
-  const kontrolaBanky = useMemo(() => {
-    const out: typeof register = [];
-    const ack = data.anomalyAck || {};
-    // Posledný UZAVRETÝ mesiac, nie posledný v dátach.
-    //
-    // Siedmeho augusta hlásila appka „za aug 26 nedorazil nájom" — a pritom
-    // august ešte len začal a nájom sa platí okolo desiateho. Kontrola sa
-    // pozerala na posledný mesiac v banke, čo je vždy ten rozbehnutý. Rovnaká
-    // rodina chýb ako kotva dát: kód, ktorý predpokladá, že mesiac s dátami je
-    // mesiac hotový.
-    // (0) Nedorazil samotný VÝPIS. Musí to stáť pred kontrolou uzavretých
-    // mesiacov, a to nie je detail: keď výpis nedorazí, chýbajúci mesiac nie
-    // je uzavretý, takže by ho `chybajuceNaklady` preskočili a appka by o tom
-    // mlčala tým hlasnejšie, čím väčšia je diera. Pri prázdnej banke sa navyše
-    // o riadok nižšie vyskakuje z celej kontroly.
-    //
-    // Hotovosť sa nepočíta — tá sa zapisuje ručne v zošite a o tom, či prišiel
-    // výpis z Fio, nehovorí nič.
-    const poslednyPohybBanky = Object.values(bankaPohyby)
-      .flatMap((mes) => Object.values(mes).flat())
-      .filter((x) => !x.hotovost)
-      .reduce((m, x) => (x.datum > m ? x.datum : m), "");
-    // Text aj kľúč sú v lib/psb/penazneNotifikacie.ts — tú istú funkciu
-    // volá ranná dávka notifikácií na telefón.
-    const polozkaBanka = polozkaZastaranaBanka(poslednyPohybBanky, data.anomalyAck || {});
-    if (polozkaBanka) out.push(polozkaBanka);
+  const kontrolaBanky = useMemo(() => kontrolaBankyZ({ bankaPohyby, bankaPrijmy, bankaSumy, btcBezDokladu, btcPlatby, btcPrijmy, clients, data, dochadzka, guillermoUdal, guillermoZazn, kalUdalosti, kalZmeny, pravidloNesedi, sixM, zamknuteMesiace, zapisy }), [bankaSumy, bankaPohyby, bankaPrijmy, btcPrijmy, btcPlatby, btcBezDokladu, data.payments, data.anomalyAck, kalUdalosti, clients, sixM, zapisy, guillermoZazn, guillermoUdal, pravidloNesedi, zamknuteMesiace, dochadzka]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    // (0b) Bitcoinové platby, ktoré nesedia s PTminderom.
-    //
-    // Dovtedy o nich vedela len karta „Kontrola bitcoinových platieb" vo
-    // Financiách — a nikto sa to nedozvedel, kým na ňu nešiel. Jerry, 31. 8.
-    // 2026: „to by mala byť notifikácia pre Jerryho, peniaze má na starosti
-    // on." Preto sem, a preto s `trener: "Jerry"`.
-    //
-    // Hlási sa LEN `nesedi`, nie `ciastocne`: čiastočná platba v bitcoine je
-    // bežná vec (zvyšok prišiel inou cestou) a upozornenie by z nej urobilo
-    // problém, ktorý neexistuje.
-    // Bitcoinové platby, ktoré nesedia s PTminderom. Text aj kľúč sú
-    // v lib/psb/penazneNotifikacie.ts — tú istú funkciu volá ranná dávka
-    // notifikácií na telefón, takže sa obrazovka a telefón nemôžu rozísť.
-    out.push(...polozkyBtcNesedi(data.payments, btcPlatby, data.anomalyAck || {}));
-
-    // (0c) Sedenia u Guillerma minuté (Jerry, 9. 10. 2026: „guillermo −1 mi
-    // nevyskakuje"). Výpočet aj kľúč sú v lib/psb/guillermo.ts — volá ju aj
-    // ranná správa na telefón.
-    // (0d) Moja dochádzka — „Box — dnes posledný tréning“, mínus. Patrí majiteľovi aktivity, nie Jerrymu.
-    if (dochadzka) out.push(...registerDochadzky(dochadzka, ack));
-    // Stará notifikácia „Guillermo: sedenia minuté“ je preč (14. 11. 2026) — nahradila ju Moja dochádzka (0d).
-
-    const beziaci = dnesPraha().slice(0, 7);
-    const mesiace = Object.keys(bankaSumy).filter((m) => m < beziaci).sort();
-    if (!mesiace.length) return out;
-    const posledny = mesiace[mesiace.length - 1];
-
-    // (1) Pravidelný náklad, ktorý nedorazil. Toto je jediná kontrola v appke,
-    // ktorá sa pozerá na to, čo v dátach NIE JE — a preto ako jediná vie
-    // zachytiť nezaplatený nájom.
-    for (const n of chybajuceNaklady(bankaSumy, posledny)) {
-      const key = `naklad|${n.kluc}`;
-      const meno = nazovKategorie(n.kategoria);
-      out.push({
-        key, category: "Anomália", tone: n.druh === "chyba" ? "red" : "orange",
-        title: n.druh === "chyba"
-          ? `${meno}: v ${monthLabel(n.mesiac)} nedorazil`
-          : n.druh === "vyskocil"
-            ? `${meno}: v ${monthLabel(n.mesiac)} výrazne vyšší`
-            : `${meno}: v ${monthLabel(n.mesiac)} výrazne nižší`,
-        // Rozbalený register ukazuje detail, nie titulok — bez mena na jeho
-        // začiatku sa z položky nedá zistiť, ČO vlastne chýba.
-        detail: n.druh === "chyba"
-          ? `${meno} — platilo sa ${n.zMesiacov} zo 4 predošlých mesiacov, obvykle ${Math.round(n.obvykle).toLocaleString("cs-CZ")} Kč, ale za ${monthLabel(n.mesiac)} v banke nie je nič. Buď je pohyb zaradený inde, platilo sa v hotovosti, alebo faktúra nie je uhradená. Zisk za ten mesiac je zatiaľ o túto sumu vyšší, než bude.`
-          : n.druh === "vyskocil"
-            // August 2026: domáci nájom 23 000 sa pri importe zaradil do nájmu
-            // štúdia (52 750 namiesto 29 750) a nič sa neozvalo.
-            ? `${meno} — obvykle ${Math.round(n.obvykle).toLocaleString("cs-CZ")} Kč, za ${monthLabel(n.mesiac)} ${Math.round(n.teraz).toLocaleString("cs-CZ")} Kč, o ${Math.round(n.teraz - n.obvykle).toLocaleString("cs-CZ")} Kč viac. Buď sa sem zaradil pohyb, ktorý patrí inam (súkromný alebo spoločný výdavok, kaucia, dvojitý zápis), alebo sa naozaj platilo viac. Zisk za ten mesiac je zatiaľ o rozdiel nižší, ak je to chyba.`
-            : `${meno} — obvykle ${Math.round(n.obvykle).toLocaleString("cs-CZ")} Kč, za ${monthLabel(n.mesiac)} len ${Math.round(n.teraz).toLocaleString("cs-CZ")} Kč. Buď je časť zaradená inde, alebo sa platilo menej.`,
-        // Peniaze má na starosti Jerry (31. 8. 2026).
-        trener: "Jerry",
-        ...stavPolozky(key, `naklad|${n.kategoria}`),
-        // Cieľ nesie mesiac aj kategóriu: P&L sa otvorí, riadok rozbalí,
-        // zvýrazní a odroluje sa k nemu. Predtým to bola správna obrazovka
-        // so štyridsiatimi riadkami a hľadaním od začiatku.
-        priority: n.druh === "chyba" ? 3 : n.druh === "vyskocil" ? 5 : 7, client: `vzas|pnl|${n.mesiac}|${n.kategoria}`,
-      });
-    }
-
-    // (1a2) Bitcoinové výbery bez faktúry sa v registri NEHLÁSIA (Jerry,
-    // 21. 8. 2026: „tento druh notifikácií ma nezaujíma"). Párovanie dokladov
-    // k platbám zostáva v Upload → Bitcoin, kde si ho pozrie, keď chce.
-
-    // (1b) Ten istý výdavok dvoma cestami — z banky aj zo zošita. Vyzerá
-    // úplne normálne z oboch strán a nájde sa len tak, že sa niekto pozrie.
-    for (const d of dvojiteZapisy(bankaPohyby)) {
-      const key = `dvojity|${d.kluc}`;
-      const meno = nazovKategorie(d.kategoria);
-      const zdroje = d.pohyby.some((x) => x.hotovost) && d.pohyby.some((x) => !x.hotovost);
-      out.push({
-        key, category: "Anomália", tone: "red",
-        title: `${meno}: ${d.pohyby.length} platby v ${monthLabel(d.mesiac)}`,
-        detail: `${meno} — za ${monthLabel(d.mesiac)} sú zapísané ${d.pohyby.length} platby (${d.pohyby.map((x) => `${fmtDMY(x.datum)} ${Math.round(x.suma).toLocaleString("cs-CZ")} Kč${x.hotovost ? " zo zošita" : " z banky"}`).join(", ")}), spolu ${Math.round(d.spolu).toLocaleString("cs-CZ")} Kč. Inokedy tam býva jedna.` +
-          (zdroje ? " Jedna je z banky a jedna zo zošita — vyzerá to, že ten istý výdavok dorazil dvoma cestami." : "") +
-          " Ak je to naozaj dvakrát, oprav to v Údaje → Zapísané pohyby (kategória mimo ten pohyb vylúči).",
-        // Cieľ nesie mesiac aj kategóriu: v P&L sa zvýrazní riadok a Zapísané
-        // pohyby pod ním sa nafiltrujú presne na tie dva pohyby, o ktorých
-        // upozornenie hovorí. Predtým to viedlo na Údaje a hľadalo sa
-        // v sedemsto riadkoch (revízia 18. 8. 2026).
-        // Peniaze má na starosti Jerry (31. 8. 2026).
-        trener: "Jerry",
-        ...stavPolozky(key, `dvojity|${d.kategoria}`), priority: 2, client: `vzas|pnl|${d.mesiac}|${d.kategoria}`,
-      });
-    }
-
-    // (1b2) Nové pravidlo nesedí so starším zaradením. Pravidlá sa spätne
-    // neaplikujú, takže pohyb zaradený zle pred vznikom pravidla zostal zle
-    // navždy — august 2026 (domáci nájom v nájme štúdia) pod pravidlom
-    // „najom pradlacka" zo 7. 10. Kokpit sa len pýta, nič nepreraďuje.
-    for (const n of pravidloNesedi) {
-      const key = n.kluc;
-      const ciel = nazovKategorie(n.kategoria);
-      const zamknute = n.pohyby.filter((p) => zamknuteMesiace.includes(p.mesiac));
-      // nazovKategorie pozná len riadky P&L; výplaty a kôš mimo pomenuje sama veta.
-      const nazov = (k: string) => k === "mimo" ? "mimo (súkromné)" : k === "vyplaty.jerry" ? "výplata Jerry" : k === "vyplaty.terezka" ? "výplata Terezka" : nazovKategorie(k);
-      const zoznam = n.pohyby.map((p) =>
-        `${fmtDMY(p.datum)} ${Math.round(Math.abs(p.suma)).toLocaleString("cs-CZ")} Kč ako ${nazov(p.kategoria)}${zamknuteMesiace.includes(p.mesiac) ? " (uzavretý mesiac)" : ""}`).join(", ");
-      const prvy = n.pohyby[0];
-      out.push({
-        key, category: "Anomália", tone: "orange",
-        title: `Pravidlo „${n.vzor}“ → ${ciel}: ${n.pohyby.length === 1 ? "starší pohyb je" : `${n.pohyby.length} staršie pohyby sú`} zaradené inak`,
-        detail: `Od ${fmtDMY(n.pravidloOd.slice(0, 10))} platí pravidlo „${n.vzor}“ → ${ciel} (tak je zaradených ${n.zhoda} z ${n.spolu} pohybov s týmto textom). Pred ním sa zapísalo inak: ${zoznam}. Pravidlá sa spätne neaplikujú — ak patria do ${ciel}, preraď ich ručne; ak je iné zaradenie zámer, daj Vybavené.` +
-          (zamknute.length === n.pohyby.length
-            ? " Mesiac je uzavretý: oprava len s odomknutím (Uzávierka) a so záznamom v audite."
-            : zamknute.length ? ` ${zamknute.length} z nich je v uzavretom mesiaci — tie len s odomknutím.` : ""),
-        trener: "Jerry",
-        ...stavPolozky(key, undefined, n.platneOd),
-        priority: 6, client: `vzas|pnl|${prvy.mesiac}|${prvy.kategoria}`,
-      });
-    }
-
-    // (1c) Čo prišlo na účet vs. čo hovorí PTminder. Tržby sa z banky nikdy
-    // nepočítajú, takže bez tejto kontroly by zabudnutá platba v PTminderi
-    // nemala ako vyjsť najavo.
-    const ptPodlaMesiaca: Record<string, number> = {};
-    for (const m of monthlyFinance(data)) ptPodlaMesiaca[m.month] = m.cash;
-    // Banka + zošit + BTC. Tri cesty, ktorými peniaze reálne prídu.
-    const prijmySpolu: Record<string, number> = { ...bankaPrijmy };
-    for (const [mk, v] of Object.entries(btcPrijmy)) prijmySpolu[mk] = (prijmySpolu[mk] || 0) + v;
-    for (const n of nezhodyPrijmov(prijmySpolu, ptPodlaMesiaca)) {
-      const key = `prijmy|${n.mesiac}`;
-      // Od mesiaca s peniazmi z Kokpitu sú tržby `data.payments` platby
-      // zapísané v Kokpite, nie PTminder (22. 10. 2026 — veta klamala).
-      const zdrojTrzieb = data.peniazeOd && n.mesiac >= data.peniazeOd ? "Kokpit" : "archív platieb";
-      const chybaZapis = zdrojTrzieb === "Kokpit" ? "chýba zapísaná platba v Kokpite (nespárovaná z banky, zošit, bitcoin)" : "chýba platba v archíve platieb";
-      out.push({
-        key, category: "Zmena", tone: "orange",
-        // Peniaze má na starosti Jerry (31. 8. 2026).
-        trener: "Jerry",
-        title: `${monthLabel(n.mesiac)}: banka a ${zdrojTrzieb} sa v príjmoch líšia o ${n.rozdiel.toLocaleString("cs-CZ")} Kč`,
-        detail: n.bankaViac
-          ? `Za ${monthLabel(n.mesiac)} prišlo tromi cestami (účet + zošit + BTC) ${n.banka.toLocaleString("cs-CZ")} Kč, ale ${zdrojTrzieb} hlási tržby ${n.ptminder.toLocaleString("cs-CZ")} Kč — o ${n.rozdiel.toLocaleString("cs-CZ")} Kč MENEJ. Buď ${chybaZapis}, alebo časť príjmu nie je tržba (vklad, vratka, preplatok) a patrí do koša „mimo".`
-          : `Za ${monthLabel(n.mesiac)} hlási ${zdrojTrzieb} tržby ${n.ptminder.toLocaleString("cs-CZ")} Kč, ale tromi cestami (účet + zošit + BTC) prišlo len ${n.banka.toLocaleString("cs-CZ")} Kč — o ${n.rozdiel.toLocaleString("cs-CZ")} Kč menej. Buď časť platieb ešte nedorazila, alebo prišla ďalšou cestou, o ktorej appka nevie, alebo je to barter.`,
-        // Mesiac stačí — príjmy nemajú kategóriu; Zapísané pohyby sa naň
-        // nafiltrujú a je vidieť, čo v ten mesiac naozaj prišlo.
-        ...stavPolozky(key), priority: 6, client: `vzas|pnl|${n.mesiac}`,
-      });
-    }
-
-    // (2) Excel vs. banka za mesiace, ktoré import neprepisuje. Doteraz sa dal
-    // rozdiel nájsť len rozkliknutím jednej bunky po druhej — sto klikov,
-    // ktoré nikto neurobí. Zhrnú sa do JEDNEJ položky: register má povedať, že
-    // je čo riešiť, nie vysypať štyridsať riadkov.
-    const nezhody = nezhodySExcelom(bankaSumy, pnlHodnota, PRVY_MESIAC_Z_FIO);
-    if (nezhody.length) {
-      const key = `nezhody|${PRVY_MESIAC_Z_FIO}|${nezhody.length}`;
-      const top = nezhody.slice(0, 3)
-        .map((n) => `${nazovKategorie(n.kategoria)} ${monthLabel(n.mesiac)}: Excel ${Math.round(n.excel).toLocaleString("cs-CZ")} vs banka ${Math.round(n.banka).toLocaleString("cs-CZ")}`)
-        .join(" · ");
-      out.push({
-        key, category: "Zmena", tone: "orange",
-        // Peniaze má na starosti Jerry (31. 8. 2026).
-        trener: "Jerry",
-        title: `Excel a banka sa rozchádzajú v ${nezhody.length} ${nezhody.length === 1 ? "položke" : nezhody.length < 5 ? "položkách" : "položkách"}`,
-        detail: `Mesiace do jún 2026 berú číslo z Excelu, banka slúži na kontrolu. Najväčšie rozdiely — ${top}. Celý zoznam je vo VZAS → Zisky a straty, klikom na číslo.`,
-        ...stavPolozky(key), priority: 9, client: "vzas|pnl",
-      });
-    }
-    // ── Odchody bez dôvodu ────────────────────────────────────────────────
-    //
-    // Appka vidí, že človek prestal chodiť. Nevidí prečo — a to je jediná vec,
-    // ktorú sa nedá dopočítať a o rok už ani spýtať. Kým dôvod chýba, položka
-    // visí v registri; keď sa vo Fluktuácii doplní, zmizne sama.
-    //
-    // Pýta sa len na uzavreté mesiace. Kto stíchol tento mesiac, sa ešte môže
-    // vrátiť a otázka „prečo odišiel" by bola predčasná — presne ten omyl, na
-    // ktorý sme narazili pri anomáliách bežiaceho mesiaca.
-    //
-    // A pýta sa len na mesiace OD PRVÉHO ŽIVÉHO (júl 2026). Jerry: „čo sa stalo
-    // pred júlom už nechcem riešiť." Je to správne rozhodnutie, nie lenivosť:
-    // dôvod odchodu spred roka si nikto verne nespomenie a vymyslený dôvod je
-    // horší než chýbajúci. Register mal pritom osem takých mesiacov naraz —
-    // osem položiek, ktoré sa nedali vybaviť, len prehliadať.
-    {
-      const beziaci = dnesPraha().slice(0, 7);
-      const toky = tokyKlientov(data, clients).mesacne;
-      for (const [mk, v] of toky) {
-        if (mk < PRVY_MESIAC_OTAZOK || mk >= beziaci || !v.odisli.length) continue;
-        const odpovede = zapisy.mesiace?.[mk]?.answers || {};
-        const bezDovodu = v.odisli.filter((meno) => !(odpovede[`odchod__${meno}`] || "").trim());
-        if (!bezDovodu.length) continue;
-        // Jedna položka na TRÉNERA, nie na mesiac.
-        //
-        // Predtým to bol jeden riadok so všetkými menami — a Jerry v ňom
-        // čítal mená klientok, ktoré trénuje Terezka. Meno v texte sa filtrom
-        // orezať nedá; orezať sa dá len položka, takže musí byť rozdelená už
-        // pri vzniku. Kto nemá určeného trénera, ostáva v spoločnej skupine.
-        const podlaTrenera = new Map<string, string[]>();
-        for (const meno of bezDovodu) {
-          const t = clients[meno]?.primaryTrainer;
-          const k = t === "Jerry" || t === "Terezka" ? t : "";
-          podlaTrenera.set(k, [...(podlaTrenera.get(k) || []), meno]);
-        }
-        for (const [trener, mena] of podlaTrenera) {
-          const key = `odchody|${mk}${trener ? `|${trener}` : ""}`;
-          out.push({
-            key, category: "Rozhodnutie", tone: "orange",
-            title: `${monthLabel(mk)}: ${mena.length === 1 ? "odišiel klient" : `odišli ${mena.length} klienti`} a nevieme prečo${trener ? ` (${trener})` : ""}`,
-            detail: `${mena.join(", ")} — odchod v ${monthLabel(mk)} a dôvod nikde nie je. Dôvod je jediná vec, ktorú appka o odchode nezistí, a o rok sa naň už nikto nespýta. Doplň ho v Klienti → Fluktuácia, po rozkliknutí mesiaca.`,
-            ...stavPolozky(key, "odchody"), priority: 5, client: "klienti|rast",
-            // Filter podľa trénera potrebuje meno, nie cieľ prekliku. Stačí
-            // jedno — všetci v skupine majú toho istého trénera.
-            oKom: mena[0],
-          });
-        }
-      }
-    }
-
-    // ── Koho dnes uvidíš a čo mu treba povedať ────────────────────────────
-    //
-    // Všetky tieto veci appka vedela už včera — narodeniny, dochádzajúci
-    // balíček, piaty mesiac. Chýbal jediný údaj: KEDY toho človeka naozaj
-    // stretneš. Ten prináša kalendár, a tým sa z evidencie stáva pripomienka
-    // v okamihu, keď sa s ňou dá niečo spraviť.
-    //
-    // Zámerne len na dnešok. Zoznam „tento týždeň" by sa čítal ako plán a
-    // strácal by naliehavosť; toto je veta, ktorú si prečítaš ráno a večer je
-    // buď vybavená, alebo prepadla.
-    // Dnešné tréningy — výpočet je v lib/psb/compute.ts, aby ho okrem
-    // obrazovky videla aj ranná dávka notifikácií na telefón.
-    out.push(...dnesneTreningy(clients, sixM, { udalosti: kalUdalosti, zmeny: kalZmeny }, data.anomalyAck || {}, undefined, data.fakturyNaDalsi, zaplateneVopredNaDalsi(data)));
-
-    return out;
-  }, [bankaSumy, bankaPohyby, bankaPrijmy, btcPrijmy, btcPlatby, btcBezDokladu, data.payments, data.anomalyAck, kalUdalosti, clients, sixM, zapisy, guillermoZazn, guillermoUdal, pravidloNesedi, zamknuteMesiace, dochadzka]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const zmenyMetrik = useMemo(() => {
-    const ack = data.anomalyAck || {};
-    const beziaci = dnesPraha().slice(0, 7);
-    const out: typeof register = [];
-    const over = (rad: { m: string; v: number }[], kluc: string, nazov: string, ciel: string) => {
-      const uzavrete = rad.filter((r) => r.m < beziaci && r.v > 0).sort((a, b) => a.m.localeCompare(b.m));
-      if (uzavrete.length < 4) return;
-      const posledny = uzavrete[uzavrete.length - 1];
-      const zaklad = uzavrete.slice(-4, -1).reduce((a, r) => a + r.v, 0) / 3;
-      if (zaklad > 0 && posledny.v < zaklad * 0.7) {
-        const key = `zmena|${kluc}|${posledny.m}`;
-        out.push({
-          key, category: "Zmena", tone: "orange",
-          title: `${nazov} klesli`,
-          detail: `${nazov} za ${posledny.m}: ${Math.round(posledny.v).toLocaleString("cs-CZ")} — o ${Math.round((1 - posledny.v / zaklad) * 100)} % pod priemerom predošlých 3 mesiacov`,
-          ...stavPolozky(key), priority: 8, client: ciel,
-        });
-      }
-    };
-    over(monthlyFinance(data).map((m) => ({ m: m.month, v: m.cash })), "trzby", "Prijaté tržby", "financie|trzby");
-    over(webMetriky.gsc.map((g) => ({ m: g.m, v: g.kliky })), "gsc", "Kliky z Googlu", "marketing|dosah");
-    over(webMetriky.ga4.map((g) => ({ m: g.m, v: g.udalosti })), "ga4", "Odoslané formuláre", "marketing|lievik");
-    return out;
-  }, [data, webMetriky]);
+  const zmenyMetrik = useMemo(() => zmenyMetrikZ({ data, webMetriky }), [data, webMetriky]);
 
   // Zoznam pre quick-poznámku v „+ Zápis": meno + existujúca poznámka, nech
   // sa edituje celá a nič sa slepo neprepíše.
@@ -2379,23 +1654,9 @@ function skupinaFaktur(
   // Čo za uzatváraný mesiac ešte chýba. Odpovedať na otázky mesiaca nad
   // neúplnými číslami znamená písať odpoveď, ktorú bude treba prepísať —
   // pripomienka preto čaká a dovtedy hovorí, čo doplniť.
-  const chybajuceDoklady = useMemo(() => {
-    const dnes = new Date();
-    const min = new Date(dnes.getFullYear(), dnes.getMonth() - 1, 1);
-    const mk = `${min.getFullYear()}-${String(min.getMonth() + 1).padStart(2, "0")}`;
-    const chybaju: string[] = [];
-    if (!bankaSumy[mk]) chybaju.push("výpis z Fio");
-    if (!MKT_MESACNE.some((r) => r.m === mk) && !kanalyMesiace.includes(mk)) chybaju.push("Metricool");
-    // Bez zošita chýba hotovosť — a s ňou časť nákladov aj výplat. Mesiac,
-    // ktorý sa uzavrie bez nej, vyzerá ziskovejší, než bol.
-    if (!hotovostMesiace.has(mk)) chybaju.push("zošit (hotovostné platby)");
-    return { mesiac: mk, chybaju };
-  }, [data, bankaSumy, hotovostMesiace, kanalyMesiace]);
+  const chybajuceDoklady = useMemo(() => chybajuceDokladyZ({ bankaSumy, data, hotovostMesiace, kanalyMesiace }), [data, bankaSumy, hotovostMesiace, kanalyMesiace]);
 
-  const rituals = useMemo(
-    () => spocitajRitualy(new Date(), zapisy.weeks, zapisy.mesiace, chybajuceDoklady, { nacitane: zapisy.nacitane, stavDatum: stavHotovosti?.datum }).filter(mimoWorkspace),
-    [zapisy, chybajuceDoklady, stavHotovosti],
-  );
+  const rituals = useMemo(() => ritualsZ({ chybajuceDoklady, stavHotovosti, zapisy }), [zapisy, chybajuceDoklady, stavHotovosti]);
   /**
    * Rituály pre „+ Zápis" — s tou istou odpoveďou a tým istým trénerom ako
    * register a ranná správa. Do 9. 10. 2026 dostával „+ Zápis" surové
@@ -2414,34 +1675,7 @@ function skupinaFaktur(
   // Veci, ktoré čakajú na vetu od človeka — dopyty bez dôvodu a nevysvetlené
   // zmeny v kalendári. Sú v jednom rade s ostatnými, aby sa na dashboarde
   // nemuselo hľadať na troch obrazovkách.
-  const nezapisane = useMemo(
-    () => nezapisaneDoRegistra({
-      leads: data.leads || [],
-      menaKlientov: Object.keys(clients),
-      dnes: dnesPraha(),
-      zmeny: kalNevysvetlene.map((z) => ({ druh: z.druh, trener: z.trener, kedy: z.kedy })),
-      sporneKonanie: sporneKonanie.map((x) => ({ klient: x.klient, trener: x.trener, zaciatok: x.zaciatok })),
-      // Lievik za posledných 12 mesiacov — tie isté čísla, aké vidno
-      // v Marketingu. Keby sa počítali zvlášť, appka by spochybňovala niečo
-      // iné, než ukazuje.
-      podiely: (() => {
-        const kotva = kotvaDat(data);
-        const mesiace = oknoMesiacov(data, "12m").filter((m) => !kotva.plny || m <= kotva.plny);
-        const k = krokyZa(data, clients, mesiace);
-        return [
-          {
-            nazov: "Po úvodnom klient", zo: k.uvodne, preslo: k.klienti,
-            coOverit: "Over, čo appka počíta za klienta: úvodný tréning je platený, takže „má platbu“ splní každý, kto naň prišiel. Klient je ten, kto prišiel ZNOVA.",
-          },
-          {
-            nazov: "Z dopytu klient", zo: k.dopyty, preslo: k.zDopytu,
-            coOverit: "Over, či sa konvertujú DOPYTY, nie klienti — klienti z odporúčaní nemajú zapísaný dopyt a podiel potom presiahne sto percent.",
-          },
-        ];
-      })(),
-    }).map((r: ReturnType<typeof nezapisaneDoRegistra>[number]) => ({ ...r, ...stavPolozky(r.key, undefined, r.platneOd) })),
-    [data.leads, clients, kalNevysvetlene, sporneKonanie, stavPolozky],
-  );
+  const nezapisane = useMemo(() => nezapisaneZ({ clients, data, kalNevysvetlene, sporneKonanie }), [data.leads, clients, kalNevysvetlene, sporneKonanie, stavPolozky]);
 
   /**
    * Text webu je starší než mesiac.
@@ -2450,22 +1684,7 @@ function skupinaFaktur(
    * Bez nej Jarvis odpovedá na otázky o webe zo starej kópie — a to je horšie
    * než nevedieť, lebo to vyzerá ako odpoveď.
    */
-  const kontrolaWebu = useMemo(() => {
-    if (!webNaposledy) return [] as RegisterItem[];
-    const dni = Math.floor((Date.now() - new Date(webNaposledy).getTime()) / 86400_000);
-    if (!Number.isFinite(dni) || dni < 30) return [] as RegisterItem[];
-    // Kľúč nesie MESIAC, nie deň: inak by sa položka po skrytí vrátila zajtra
-    // s novým kľúčom a „Skryť" by vyzeralo ako pokazené.
-    const key = `web|text|${dnesPraha().slice(0, 7)}`;
-    return [{
-      key, category: "Anomália" as const, tone: "blue" as const,
-      title: `Text webu sa nečítal ${Sk.dni(dni)}`,
-      detail: `Kópia webu v appke je z ${fmtDMY(webNaposledy.slice(0, 10))}. Nové články a prepísané titulky v nej nie sú, takže Jarvis o nich nevie a odpovedá zo starého. Údaje → Napojenia → „Prečítať web“ — nové adresy zo sitemapy pribudnú samé a text sa stiahne len tam, kde sa naozaj zmenil.`,
-      ...stavPolozky(key),
-      client: "udaje|",
-      priority: 60,
-    }];
-  }, [webNaposledy, stavPolozky]);
+  const kontrolaWebu = useMemo(() => kontrolaWebuZ({ webNaposledy, data }), [webNaposledy, stavPolozky]);
 
   /**
    * Sľuby dané človeku: SMS po úvodnom a 10 % za odporúčanie.
@@ -2481,80 +1700,15 @@ function skupinaFaktur(
    * Pole na dôvod existovalo v Marketingu a bolo prázdne pri šiestich z trinástich
    * ľudí. Register je jediné miesto, ktoré otvára denne.
    */
-  const dovody = useMemo(
-    () => pripomienkaDovodu(
-      clients,
-      [...(data.packages || []), ...(data.balickyKokpit || [])],
-      kalUdalosti.map((u) => ({ klient: u.klient, zaciatok: u.zaciatok, typ: u.typ, zmizlaAt: (u as { zmizlaAt?: string | null }).zmizlaAt ?? null })),
-      data.anomalyAck || {},
-    ),
-    [clients, data.packages, data.balickyKokpit, kalUdalosti, data.anomalyAck],
-  );
+  const dovody = useMemo(() => dovodyZ({ clients, data, kalUdalosti }), [clients, data.packages, data.balickyKokpit, kalUdalosti, data.anomalyAck]);
 
-  const pripomienky = useMemo(
-    () => pripomienkySlubov(
-      kalUdalosti.map((u) => ({ zaciatok: u.zaciatok, klient: u.klient, typ: u.typ, nazov: u.nazov, trener: u.trener, zmizlaAt: (u as { zmizlaAt?: string | null }).zmizlaAt ?? null })),
-      (data.leads || []).map((l) => ({ date: l.date, name: l.name, source: l.source, referrer: l.referrer })),
-      data.anomalyAck || {},
-      new Date(),
-      kalZmeny,
-    ),
-    [kalUdalosti, kalZmeny, data.leads, data.anomalyAck],
-  );
+  const pripomienky = useMemo(() => pripomienkyZ({ data, kalUdalosti, kalZmeny }), [kalUdalosti, kalZmeny, data.leads, data.anomalyAck]);
 
   // Posledná hodina / mínus s tlačidlom na SMS (Jerry, 9. 10. 2026) — tá
   // istá funkcia ako v rannej správe na telefón (registerServer).
-  const hodinyPolozky = useMemo(
-    () => (smsOdoslane ? polozkyHodin(clients, kalUdalosti, data.platbyKokpit || [], data.balickyKokpit || [], smsOdoslane, data.anomalyAck || {}, undefined, data.fakturyNaDalsi, zaplateneVopredNaDalsi(data)) : []),
-    [clients, kalUdalosti, data.platbyKokpit, data.balickyKokpit, smsOdoslane, data.anomalyAck, data.fakturyNaDalsi],
-  );
+  const hodinyPolozky = useMemo(() => hodinyPolozkyZ({ clients, data, kalUdalosti, smsOdoslane }), [clients, kalUdalosti, data.platbyKokpit, data.balickyKokpit, smsOdoslane, data.anomalyAck, data.fakturyNaDalsi]);
 
-  const registerAll = useMemo(() => {
-    const ack = data.anomalyAck || {};
-    const extra = rituals
-      .filter((r) => r.splatne)
-      .map((r) => ({
-        key: `zapis|${r.id}`,
-        category: "Zápis" as const,
-        tone: (r.druh === "kvartal" || r.druh === "kontrola" ? "blue" : "orange") as "blue" | "orange",
-        // Meno v titulku len pri TÝŽDENNOM zápise. Tam ho oba tréneri majú
-        // každý svoje a bez mena by sa dva riadky nedali rozoznať. Mesačná
-        // kontrola je Jerryho a nikto iný ju nevidí — „(Jerry)" by tam bolo
-        // len šumom, ktorý nič nehovorí.
-        title: r.trener && r.druh === "tyzden" ? `${r.nadpis} (${r.trener})` : r.nadpis,
-        // Meno patrí aj do detailu — riadok registra kreslí DETAIL, nie titulok,
-        // takže bez toho by Terezka nevidela, že tá pripomienka je jej.
-        detail: `${r.trener && r.druh === "tyzden" ? `${r.nadpis} — ${r.trener}` : r.nadpis} — ${r.detail}`,
-        // Bez trénera by týždenná únava svietila obom a filter by pri nej
-        // neznamenal nič — Terezka by videla Jerryho zápis a naopak.
-        trener: r.trener,
-        ...stavPolozky(`zapis|${r.id}`),
-        // Cieľ navigácie sa vezie v `client` — register nemá vlastné pole na
-        // odkaz a zaviesť ho kvôli trom položkám by bolo viac kódu než úžitku.
-        client: `${r.ciel.tab}|${r.ciel.sub || ""}${r.ciel.mesiac ? `|${r.ciel.mesiac}` : r.ciel.tyzden ? `|t:${r.ciel.tyzden}` : ""}`,
-        priority: r.druh === "tyzden" ? 5 : r.druh === "mesiac" ? 6 : r.druh === "kontrola" ? 35 : 40,
-      }));
-    // Až tu, keď sú všetky zdroje pokope: „nový klient" je len konštatovanie
-    // a ustúpi úlohám o tom istom človeku (SMS, chýbajúci dopyt). Kontext
-    // o nepotvrdenom klientovi je v Klientoch, nie v treťom riadku notifikácií.
-    // Téma dňa — Jerryho, úplne dole (priorita 90), modrá, informatívna.
-    // Kľúč nesie DEŇ, takže „Skryť" ju umlčí len na dnes a zajtra príde nová.
-    const temaPolozka = temaDna ? [{
-      key: `tema|${dnesPraha()}`,
-      category: "Zápis" as const,
-      tone: "blue" as const,
-      title: "🎥 Téma na hovorené video",
-      // Samotná téma ide do DETAILU — riadok registra kreslí detail, nie
-      // titulok, takže v titulku ju Jerry nevidel (4. 9. 2026).
-      detail: `${temaDna.tema}${temaDna.druh ? ` 🎬 Pred kamerou maj hotové dve vety — otvorenie: ${OTVORENIE_PODLA_DRUHU[temaDna.druh]} A zavretie: ${ZAVER_PODLA_DRUHU[temaDna.druh]}` : ""} · zdroj: ${temaDna.odkial}. Nemusíš to nakrútiť — je to inšpirácia na deň, keď máš čas a priestor.`,
-      trener: "Jerry",
-      priority: 90,
-      ...stavPolozky(`tema|${dnesPraha()}`),
-    }] : [];
-    return odstranDuplicity(
-      [...extra, ...nezapisane, ...kontrolaBanky, ...zmenyMetrik, ...kontrolaWebu, ...pripomienky, ...dovody, ...register, ...hodinyPolozky, ...temaPolozka],
-    ).sort((a, b) => a.priority - b.priority);
-  }, [rituals, register, kontrolaBanky, zmenyMetrik, kontrolaWebu, pripomienky, dovody, nezapisane, hodinyPolozky, temaDna, data.anomalyAck]);
+  const registerAll = useMemo(() => registerAllZ({ data, dovody, hodinyPolozky, kontrolaBanky, kontrolaWebu, nezapisane, pripomienky, register, rituals, temaDna, zmenyMetrik }), [rituals, register, kontrolaBanky, zmenyMetrik, kontrolaWebu, pripomienky, dovody, nezapisane, hodinyPolozky, temaDna, data.anomalyAck]);
 
   // Notifikácie na Dnes BEZ kontroly peňazí — tá má kartu vo Workspace
   // (Jerry, 27. 10. 2026). Jarvis a uzávierka berú `registerAll` celý.
@@ -2597,215 +1751,7 @@ function skupinaFaktur(
     return new Date(Date.UTC(d.getFullYear(), d.getMonth() - 1, 1)).toISOString().slice(0, 7);
   }, []);
 
-  const krokyZamku = useCallback((mk: string): KrokUzavierky[] => {
-    const z = zapisy.mesiace?.[mk];
-    /**
-     * OTÁZKY MESIACA SÚ ZODPOVEDANÉ, AŽ KEĎ ODPOVEDALI OBAJA.
-     *
-     * Jerry, 8. 10. 2026: „dáva mi to ponuku uzamknutia mesiaca — ako mi to
-     * môže ponúkať, pokiaľ Terezka daný mesiac svojimi slovami nepopísala?"
-     * Krok sa dovtedy odškrtol od PRVEJ odpovede, takže Jerryho štyri vety
-     * zavreli mesiac aj za ňu. Odpovede sú pritom po ľuďoch
-     * (`<otázka>__jerry`, `<otázka>__terezka`) — stačilo ich spočítať zvlášť.
-     */
-    // Od 11/2026 každý zodpovie všetky svoje otázky („nič" je jeden klik).
-    const chybaju = (["jerry", "terezka"] as const)
-      .filter((kto) => chybajuOdpovede(mk, kto, z?.answers, zapisy.mesiace?.[predoslyMesiac(mk)]?.answers).length > 0);
-    const odpovedane = Object.values(z?.answers || {}).filter((v) => String(v).trim()).length;
-    const nevybavene = registerAll.filter((r) => r.key.includes(mk) && !r.acked && r.category !== "Zápis");
-    /**
-     * Kto mal v tomto mesiaci úvodný tréning a nemá zapísaný zdroj.
-     *
-     * Zdroj sa plní SÁM z dopytov: zapíšeš dopyt so zdrojom, a keď z človeka
-     * bude klient, appka mu ho doplní. Za apríl–júl 2026 to vyšlo na sto
-     * percent, takže tento krok bude väčšinou hneď odškrtnutý.
-     *
-     * Zmysel má pre ten jeden prípad, ktorý prekĺzne: človek, čo prišiel bez
-     * zapísaného dopytu (Zuzana Spoligova, úvodný v auguste). Bez tejto
-     * kontroly sa o ňom nedozvieš nikdy — v marketingu proste ticho spadne
-     * do „nevyplnené" a skreslí porovnanie zdrojov.
-     *
-     * Anamnéza tu ZÁMERNE nie je podmienkou. Bola jednorazovým dobehnutím
-     * histórie (46 zo 47 v auguste 2026); ako mesačný rituál by pridala prácu
-     * za informáciu, ktorú appka už má.
-     */
-    const bezZdroja = (() => {
-      const uvodniVMesiaci = new Set(
-        data.sessions
-          .filter((s) => s.sessionType === "UVODNE" && s.date.slice(0, 7) === mk)
-          .map((s) => s.client),
-      );
-      const mena = Object.values(clients).map((c) => c.name);
-      const chyba: string[] = [];
-      for (const meno of uvodniVMesiaci) {
-        const kanonicke = najdiKlienta(mena, meno);
-        const c = kanonicke ? clients[kanonicke] : undefined;
-        // Kto v Klientoch vôbec nie je (jednorazový úvodný), zdroj mať nemôže —
-        // hlásiť ho by bola otrava bez akcie.
-        if (c && !c.zdroj) chyba.push(c.name);
-      }
-      return chyba.sort((a, b) => a.localeCompare(b, "sk"));
-    })();
-    return [
-      // Krok „PTminder" je od 28. 10. 2026 preč (Jerry: „odstrániť import,
-      // tlačidlá, porovnávania a krok uzávierky — môžeš už teraz, import spravím
-      // cez teba"). Posledný export za október nahrá Claude, nie uzávierka.
-      // Krok „Výpis z Fio" je od 29. 10. 2026 preč (Jerry: „zatrieďovanie
-      // robiť na týždennej báze… a potom to odstráň z uzávierky"). Banka sa
-      // sťahuje sama každú noc, výdavky sa potvrdzujú v Kontrole peňazí.
-      // Zamknutie to stráži ďalej — viď `prekazkyZamku`.
-      {
-        id: "zosit",
-        label: "Zošit (hotovosť)",
-        ...(() => {
-          const posl = hotovostPosledny[mk];
-          const otazok = zositOtazky ? zositOtazky[mk] || 0 : 0;
-          const kedy = posl ? `posledný zápis ${Number(posl.slice(8, 10))}. ${Number(posl.slice(5, 7))}.` : "";
-          const problemy = [
-            hotovostMesiace.has(mk) ? "" : "za mesiac nie je zapísaný ani riadok — zapíš zošit v Kontrole peňazí",
-            otazok ? `${otazok} ${otazok === 1 ? "otázka" : otazok < 5 ? "otázky" : "otázok"} na zdvojenie čaká` : "",
-            zositOtazky === null ? "otázky na zdvojenie sa nedali overiť" : "",
-          ].filter(Boolean);
-          return {
-            hotovo: problemy.length === 0,
-            detail: problemy.length ? [kedy, ...problemy].filter(Boolean).join(" · ") : `zapísaný, ${kedy} — skontroluj, či je to koniec mesiaca`,
-          };
-        })(),
-        tab: "workspace",
-        sub: "kontroly",
-      },
-      {
-        // Alza a nákupy bitcoinom (Jerry, 9. 10. 2026): faktúry nahrané,
-        // spárované s platbami bitcoinom a položky rozdelené. Kto v mesiaci
-        // bitcoinom nenakupoval a nemá faktúru, má krok hotový sám.
-        id: "alza",
-        label: "Alza a nákupy bitcoinom",
-        ...(() => {
-          /**
-           * „BEZ FAKTÚRY" SA MUSÍ PÝTAŤ TO ISTÉ, ČO KARTA POD KROKOM.
-           *
-           * Jerry, 11. 10. 2026: „prečo Alza ukazuje, že nie je hotová?" —
-           * krok hlásil 4 platby bez faktúry a karta o pár centimetrov nižšie
-           * tvrdila „každá platba z peňaženky má svoj doklad". Dve protichodné
-           * tvrdenia o tej istej veci, lebo každé stálo na inej definícii:
-           * karta sa pýta, či má platba záznam v `btc_parovanie` (ručný pár
-           * alebo „súkromné"), krok sa pozeral len na výsledok automatiky.
-           *
-           * Odteraz obe: bez faktúry je tá, ktorú automat nespároval A ktorá
-           * nemá ani ručné rozhodnutie. Pri rozpore je vždy lepšie pýtať sa
-           * raz než zmierovať dve odpovede.
-           */
-          const bez = btcBezDokladu.filter(
-            (p) => String(p.datum).slice(0, 7) === mk && !(btcParovanie[String(p.id)] || []).length,
-          ).length;
-          const nez = fakturyNezaradene[mk] || 0;
-          /**
-           * ČO NEVIEM, NEHLÁSIM AKO HOTOVÉ (Jerry, 9. 10. 2026: „nahral som
-           * 1 faktúru, aj to som ju nepotvrdil, a ukazuje mi, že je všetko
-           * hotové"). Krok počítal len to, čo je V DATABÁZE — a rozpísaná,
-           * nepotvrdená faktúra tam nie je. Tri ticha, ktoré sa tvárili ako
-           * poriadok:
-           *   • rozpis čaká na potvrdenie (sessionStorage `psb-alza-caka`),
-           *   • bitcoinová kniha sa nenačítala, takže niet s čím porovnávať,
-           *   • za mesiac nie je ANI faktúra, ani platba — to nie je „spárované".
-           */
-          const caka = (() => {
-            try {
-              const x = JSON.parse(localStorage.getItem(ALZA_CAKA) || "null") as { mesiac?: string; faktury?: unknown[] } | null;
-              return x && x.mesiac === mk && Array.isArray(x.faktury) ? x.faktury.length : 0;
-            } catch { return 0; }
-          })();
-          const nepotvrdenych = fakturyNepotvrdene[mk] || 0;
-          const knihaChyba = btcNenacitane || Object.keys(btcNakupy).length === 0;
-          const platiebVMesiaci = (btcNakupy[mk] || []).length;
-          const nic = platiebVMesiaci === 0 && !fakturyMesiaca[mk];
-          const problemy = [
-            caka ? `${caka} ${caka === 1 ? "faktúra čaká" : caka < 5 ? "faktúry čakajú" : "faktúr čaká"} na potvrdenie` : "",
-            bez ? `${bez} ${bez === 1 ? "platba" : bez < 5 ? "platby" : "platieb"} bitcoinom bez faktúry` : "",
-            nez ? `${nez} ${nez === 1 ? "položka" : nez < 5 ? "položky" : "položiek"} bez kategórie` : "",
-            // Potvrdenie je Jerryho „mám to vybavené" — bez neho krok nie je
-            // hotový, aj keby všetko malo kategóriu.
-            !nez && nepotvrdenych ? `${nepotvrdenych} ${nepotvrdenych === 1 ? "doklad čaká" : nepotvrdenych < 5 ? "doklady čakajú" : "dokladov čaká"} na potvrdenie` : "",
-            knihaChyba ? "bitcoinová kniha sa nenačítala — neviem to posúdiť" : "",
-          ].filter(Boolean);
-          return {
-            hotovo: problemy.length === 0 && !nic,
-            detail: problemy.length ? problemy.join(" · ")
-              : nic ? "za tento mesiac nie je faktúra ani platba bitcoinom"
-                : "faktúry spárované, rozdelené a vybavené",
-          };
-        })(),
-      },
-      {
-        id: "metricool",
-        label: "Metricool",
-        hotovo: MKT_MESACNE.some((r) => r.m === mk) || kanalyMesiace.includes(mk),
-        detail: MKT_MESACNE.some((r) => r.m === mk) || kanalyMesiace.includes(mk) ? "nahratý" : "chýba — stiahni z Metricoolu",
-        tab: "workspace",
-        sub: "uzavierka",
-      },
-      {
-        id: "zdroje",
-        label: "Odkiaľ prišli",
-        hotovo: bezZdroja.length === 0,
-        detail: bezZdroja.length === 0
-          ? "všetci úvodní majú zdroj"
-          : `${bezZdroja.length}× chýba zdroj: ${bezZdroja.slice(0, 4).join(", ")}${bezZdroja.length > 4 ? "…" : ""}`,
-        tab: "tracker",
-        sub: "klienti",
-        focus: bezZdroja.length ? { skupina: { label: `Úvodný ${mk} bez zdroja`, mena: bezZdroja }, nonce: Date.now() } : undefined,
-      },
-      {
-        id: "otazky",
-        label: "Otázky mesiaca",
-        hotovo: chybaju.length === 0,
-        detail: chybaju.length === 0
-          ? `${odpovedane} zodpovedaných — obaja`
-          : odpovedane > 0
-            ? `${odpovedane} zodpovedaných · čaká sa na ${chybaju.map((x) => `${x === "jerry" ? "Jerryho" : "Terezku"} — ${x === "jerry" ? "Jerry" : "Terezka"}: ${chybajuOdpovede(mk, x, z?.answers, zapisy.mesiace?.[predoslyMesiac(mk)]?.answers).join("; ")}`).join(" a ")}`
-            : "žiadna odpoveď",
-        // Otázky mesiaca žijú vo Výsledky → Mesačné, nie v Peniazoch. Prvá
-        // verzia mierila na tabuľku tržieb: správna obrazovka na pohľad, ale
-        // nie tá, kde sa odpovedá. Focus riadok rozbalí a doskroluje k otázkam.
-        tab: "vysledky",
-        sub: "mesacne",
-        focus: { month: mk, nonce: Date.now() },
-      },
-      {
-        // Stav hotovosti k uzávierke. Zošit hovorí, čo cez obálku pretieklo;
-        // toto hovorí, čo v nej zostalo — a bez toho sa nedá povedať, koľko
-        // firma naozaj má. Účet sa doplní sám z výpisu, bitcoin z druhej
-        // appky; hotovosť je jediné číslo, ktoré musí opísať človek.
-        id: "hotovostStav",
-        label: "Stav hotovosti",
-        hotovo: stavHotovostiHotovy(stavHotovosti?.datum, mk),
-        detail: stavHotovosti
-          ? (stavHotovostiHotovy(stavHotovosti.datum, mk)
-              ? `${Math.round(stavHotovosti.hotovost).toLocaleString("cs-CZ")} Kč k ${fmtDMY(stavHotovosti.datum)}`
-              : `naposledy ${fmtDMY(stavHotovosti.datum)} — prepíš na koniec mesiaca`)
-          : "nezapísaný — spočítaj obálku",
-        tab: "vzas",
-        sub: "cashflow",
-      },
-      {
-        id: "upozornenia",
-        label: "Upozornenia mesiaca",
-        hotovo: nevybavene.length === 0,
-        detail: nevybavene.length
-          ? nevybavene.map((r) => r.title).join(" · ")
-          : "všetky vysvetlené",
-        // Kam viesť: tam, kde sa TO KONKRÉTNE upozornenie rieši, nie na
-        // dashboard. Každá položka registra si svoj cieľ nesie v `client`
-        // (napr. „udaje|" pri platbe bez faktúry); klik na dashboard človeka
-        // len vysypal medzi dvadsať iných riadkov a hľadal si to sám.
-        ...(() => {
-          const c = nevybavene[0]?.client || "";
-          const [t, sub] = c.includes("|") ? c.split("|") : ["", ""];
-          return t ? { tab: t, sub: sub || undefined } : { tab: "dashboard" };
-        })(),
-      },
-    ];
-  }, [data, clients, bankaSumy, bankaNaPotvrdenie, bankaPohyby, kanalyMesiace, hotovostMesiace, hotovostPosledny, zositOtazky, zapisy, registerAll, stavHotovosti, btcBezDokladu, fakturyNezaradene, fakturyMesiaca, fakturyNepotvrdene, btcNakupy, btcNenacitane, btcParovanie]);
+  const krokyZamku = useCallback(krokyZamkuZ({ bankaNaPotvrdenie, bankaPohyby, bankaSumy, btcBezDokladu, btcNakupy, btcNenacitane, btcParovanie, clients, data, fakturyMesiaca, fakturyNepotvrdene, fakturyNezaradene, hotovostMesiace, hotovostPosledny, kanalyMesiace, registerAll, stavHotovosti, zapisy, zositOtazky }), [data, clients, bankaSumy, bankaNaPotvrdenie, bankaPohyby, kanalyMesiace, hotovostMesiace, hotovostPosledny, zositOtazky, zapisy, registerAll, stavHotovosti, btcBezDokladu, fakturyNezaradene, fakturyMesiaca, fakturyNepotvrdene, btcNakupy, btcNenacitane, btcParovanie]);
 
   /**
    * Všetko, čo appka o mesiaci vie, ako text pre mesačnú správu.
@@ -3062,40 +2008,11 @@ function skupinaFaktur(
   }, [data, clients, registerAll, zapisy]);
 
   // Textová podoba pre zámok a pre Jarvisa — jeden zdroj, dve podoby.
-  const prekazkyZamku = useCallback((mk: string, preJarvisa = false): string[] => {
-    const out: string[] = [];
-    for (const kr of krokyZamku(mk)) {
-      if (kr.hotovo) continue;
-      if (kr.id === "upozornenia") continue; // vypíšu sa nižšie menom aj s kľúčom
-      out.push(`${kr.label}: ${kr.detail}`);
-    }
-    // Nevybavené upozornenia za ten mesiac — MENOM, nie počtom.
-    //
-    // Prvá verzia hlásila „2 nevysvetlené upozornenia" a Jarvis sa musel pýtať,
-    // ktoré to sú. Vedieť to mal: register má v kontexte celý. Lenže počet
-    // sa z neho spätne odvodiť nedá, a tak hádal. Čo appka už spočítala,
-    // nemá nikoho nútiť odvodzovať znova.
-    //
-    // Pripomienka na uzávierku sa vynecháva — jej kľúč tiež obsahuje mesiac,
-    // takže sa počítala druhýkrát pod iným menom hneď vedľa „nie sú
-    // zodpovedané otázky mesiaca".
-    const nevybavene = registerAll.filter((r) => r.key.includes(mk) && !r.acked && r.category !== "Zápis");
-    for (const r of nevybavene) out.push(`nevysvetlené upozornenie „${r.title}"${preJarvisa ? ` (key: ${r.key})` : ""}`);
-    // Zamknutý mesiac sa už nedá potvrdiť — nepotvrdené výdavky by v ňom
-    // ostali navždy. Nie je to krok uzávierky (robia sa týždenne), len stráž.
-    if (bankaNaPotvrdenie[mk]) out.push(`Na potvrdenie: ${Sk.vydavky(bankaNaPotvrdenie[mk])} (Workspace → Kontrola peňazí)${bankaNaPotvrdenieKto[mk]?.length ? ` — ${bankaNaPotvrdenieKto[mk].join("; ")}` : ""}`);
-    if (!bankaSumy[mk]) out.push("za mesiac nie je stiahnutý výpis z Fio");
-    return out;
-  }, [krokyZamku, registerAll, bankaNaPotvrdenie, bankaNaPotvrdenieKto, bankaSumy]);
+  const prekazkyZamku = useCallback(prekazkyZamkuZ({ bankaNaPotvrdenie, bankaNaPotvrdenieKto, bankaSumy, krokyZamku, registerAll }), [krokyZamku, registerAll, bankaNaPotvrdenie, bankaNaPotvrdenieKto, bankaSumy]);
 
   // Uzávierka pre mesiac, ktorý sa práve zatvára — posledný PLNÝ podľa kotvy.
   // Bežiaci mesiac sa nezatvára, takže jeho kroky by boli len šum.
-  const uzavierkaPreAi = useMemo(() => {
-    const mk = kotvaDat(data).plny;
-    if (!mk) return undefined;
-    const kroky = krokyZamku(mk).map((k) => ({ id: k.id, label: k.label, hotovo: k.hotovo, detail: k.detail }));
-    return { mesiac: mk, zamknuty: zamknuteMesiace.includes(mk), kroky, prekazky: prekazkyZamku(mk, true) };
-  }, [data, krokyZamku, prekazkyZamku, zamknuteMesiace]);
+  const uzavierkaPreAi = useMemo(() => uzavierkaPreAiZ({ data, krokyZamku, prekazkyZamku, zamknuteMesiace }), [data, krokyZamku, prekazkyZamku, zamknuteMesiace]);
 
   /**
    * DVE FRONTY Z WORKSPACE, SPOČÍTANÉ RAZ.
@@ -3104,59 +2021,14 @@ function skupinaFaktur(
    * sám, o týždeň by na otázku „kto nemá balíček" odpovedali inak — je to ten
    * istý dôvod, prečo rezerva aj dlh trénera žijú v `lib/psb`.
    */
-  const fronty = useMemo(() => {
-    const evidencia = balickyRiadky.map(balicekPreOs);
-    const treneri: Record<string, string> = {};
-    for (const [meno, c] of Object.entries(clients)) treneri[meno] = c.primaryTrainer || "";
-    /** Zdroj osi času — ten istý, aký používa profil klienta. */
-    const ZDROJ_OSI = {
-      sessions: data.sessions as never,
-      payments: data.payments as never,
-      packages: (data.packages || []) as never,
-      services: (data.services || []) as never,
-      poplatky: (data.poplatky || []) as never,
-      nezaplateneKokpit: data.nezaplateneKokpit || [],
-      bezHodin: data.bezHodin, platbyKokpit: data.platbyKokpit,
-      treningyZdarma: (data.treningyZdarma || []) as never,
-      // Odpovede „koľko hodín pridalo doplnenie" — bez nich appka v tom
-      // období nepočíta dlh (viď migráciu 0085).
-      doplneniaHodiny: data.doplneniaHodiny || {},
-      druhyTreningov: data.druhyTreningov || {},
-      // Skutočné hodiny minulých členstiev z PTmindera — nie z názvu.
-      historia: (data.historiaBalickov || []) as never,
-      acks: data.anomalyAck,
-      balicky: evidencia as never,
-      kalUdalosti: (kalUdalosti || []) as never,
-    };
-    return {
-      platnost: zostavaPoPlatnosti(Object.values(clients)),
-      bezBalicka: bezAktivnehoBalicka(
-        Object.values(clients), evidencia, treningyZObochZdrojov(data.sessions, kalUdalosti || [], buduceTreningy), undefined,
-        (meno) => vMinuseKlienta(meno, ZDROJ_OSI, clients[meno]?.packageTotal > 0 ? clients[meno].packageRemaining : null),
-      ),
-      // Jedno pravidlo „zaplatený" — dlžníci sú len zoskupený `data.dlhy`.
-      dlznici: spocitajDlznikov(data.dlhy, treneri, undefined, platiteliaZOverridov(data.clientOverrides)),
-    };
-  }, [clients, balickyRiadky, data, kalUdalosti, buduceTreningy]);
+  const fronty = useMemo(() => frontyZ({ balickyRiadky, buduceTreningy, clients, data, kalUdalosti }), [clients, balickyRiadky, data, kalUdalosti, buduceTreningy]);
 
   const aiContext = useMemo(
-    () => buildAiContext(data, clients, sixM, capacity, registerAll, { udalosti: kalUdalosti, zmeny: kalZmeny }, uzavierkaPreAi,
-      // Rezerva sa počíta v lib/psb/rezerva.ts — tým istým výpočtom ako
-      // dlaždica na Kokpite. Dve odpovede na to isté číslo boli 16. 8. reálny
-      // stav appky a tá horšia znela istejšie.
-      spocitajRezervu({ btcCzk: btcCelkom, ucet: ucetStav, hotovost: hotovostStav, rezervnyUcet: stavRezervnehoUctu(data.rezervaPrevody || []), bePriem: breakEvenPriemer().bePriem }),
-      // Bitcoin po klientoch — ten istý výpočet, aký kŕmi kartu klienta.
-      {
-        kurzCzkZaBtc: btcKurz.kurz, kurzKedy: btcKurz.kedy,
-        klienti: btcPodlaKlientov(btcPlatby, btcKurz.kurz, Object.keys(clients)),
-        platby: btcPlatbyJednotlivo(btcPlatby, btcKurz.kurz, Object.keys(clients)),
-        vyplaty: btcKniha.vyplaty, nakupy: btcKniha.nakupy, cielSats: btcKniha.cielSats,
-      },
-      dochadzka, null, null, { porovnanie: null, cakaju: platbyCakaju },
-      // Tie isté dve fronty, aké ukazuje Workspace — hotové, nie na dopočítanie.
-      fronty),
+    () => aiKontextZ({ data, clients, sixM, capacity, registerAll, kalUdalosti, kalZmeny, uzavierkaPreAi, btcCelkom, ucetStav, hotovostStav, btcKurz, btcPlatby, btcKniha, dochadzka, platbyCakaju, fronty }),
     [data, clients, sixM, capacity, registerAll, kalUdalosti, kalZmeny, uzavierkaPreAi, btcCelkom, btcKurz, btcKniha, btcPlatby, ucetStav, hotovostStav, guillermoZazn, guillermoUdal, platbyCakaju, fronty, igVerzia, mktVerzia, vzasVerzia()], // eslint-disable-line react-hooks/exhaustive-deps
   );
+  // Na porovnanie so serverovým kontextom (/api/jarvis-kontext) z konzoly.
+  useEffect(() => { (window as unknown as { __psbAiKontext?: unknown }).__psbAiKontext = aiContext; }, [aiContext]);
 
   const actions = useMemo<Actions>(
     () => ({

@@ -83,6 +83,7 @@ import { Route as ApiKalendarMobilRouteImport } from './routes/api/kalendar-mobi
 import { Route as ApiKalendarRouteImport } from './routes/api/kalendar'
 import { Route as ApiJarvisRanoRouteImport } from './routes/api/jarvis-rano'
 import { Route as ApiJarvisMemoryRouteImport } from './routes/api/jarvis-memory'
+import { Route as ApiJarvisKontextRouteImport } from './routes/api/jarvis-kontext'
 import { Route as ApiJarvisDokumentRouteImport } from './routes/api/jarvis-dokument'
 import { Route as ApiInspiraciaRouteImport } from './routes/api/inspiracia'
 import { Route as ApiIngestRouteImport } from './routes/api/ingest'
@@ -486,6 +487,11 @@ const ApiJarvisMemoryRoute = ApiJarvisMemoryRouteImport.update({
   path: '/api/jarvis-memory',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiJarvisKontextRoute = ApiJarvisKontextRouteImport.update({
+  id: '/api/jarvis-kontext',
+  path: '/api/jarvis-kontext',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiJarvisDokumentRoute = ApiJarvisDokumentRouteImport.update({
   id: '/api/jarvis-dokument',
   path: '/api/jarvis-dokument',
@@ -680,6 +686,7 @@ export interface FileRoutesByFullPath {
   '/api/ingest': typeof ApiIngestRoute
   '/api/inspiracia': typeof ApiInspiraciaRoute
   '/api/jarvis-dokument': typeof ApiJarvisDokumentRoute
+  '/api/jarvis-kontext': typeof ApiJarvisKontextRoute
   '/api/jarvis-memory': typeof ApiJarvisMemoryRoute
   '/api/jarvis-rano': typeof ApiJarvisRanoRoute
   '/api/kalendar': typeof ApiKalendarRoute
@@ -788,6 +795,7 @@ export interface FileRoutesByTo {
   '/api/ingest': typeof ApiIngestRoute
   '/api/inspiracia': typeof ApiInspiraciaRoute
   '/api/jarvis-dokument': typeof ApiJarvisDokumentRoute
+  '/api/jarvis-kontext': typeof ApiJarvisKontextRoute
   '/api/jarvis-memory': typeof ApiJarvisMemoryRoute
   '/api/jarvis-rano': typeof ApiJarvisRanoRoute
   '/api/kalendar': typeof ApiKalendarRoute
@@ -897,6 +905,7 @@ export interface FileRoutesById {
   '/api/ingest': typeof ApiIngestRoute
   '/api/inspiracia': typeof ApiInspiraciaRoute
   '/api/jarvis-dokument': typeof ApiJarvisDokumentRoute
+  '/api/jarvis-kontext': typeof ApiJarvisKontextRoute
   '/api/jarvis-memory': typeof ApiJarvisMemoryRoute
   '/api/jarvis-rano': typeof ApiJarvisRanoRoute
   '/api/kalendar': typeof ApiKalendarRoute
@@ -1007,6 +1016,7 @@ export interface FileRouteTypes {
     | '/api/ingest'
     | '/api/inspiracia'
     | '/api/jarvis-dokument'
+    | '/api/jarvis-kontext'
     | '/api/jarvis-memory'
     | '/api/jarvis-rano'
     | '/api/kalendar'
@@ -1115,6 +1125,7 @@ export interface FileRouteTypes {
     | '/api/ingest'
     | '/api/inspiracia'
     | '/api/jarvis-dokument'
+    | '/api/jarvis-kontext'
     | '/api/jarvis-memory'
     | '/api/jarvis-rano'
     | '/api/kalendar'
@@ -1223,6 +1234,7 @@ export interface FileRouteTypes {
     | '/api/ingest'
     | '/api/inspiracia'
     | '/api/jarvis-dokument'
+    | '/api/jarvis-kontext'
     | '/api/jarvis-memory'
     | '/api/jarvis-rano'
     | '/api/kalendar'
@@ -1332,6 +1344,7 @@ export interface RootRouteChildren {
   ApiIngestRoute: typeof ApiIngestRoute
   ApiInspiraciaRoute: typeof ApiInspiraciaRoute
   ApiJarvisDokumentRoute: typeof ApiJarvisDokumentRoute
+  ApiJarvisKontextRoute: typeof ApiJarvisKontextRoute
   ApiJarvisMemoryRoute: typeof ApiJarvisMemoryRoute
   ApiJarvisRanoRoute: typeof ApiJarvisRanoRoute
   ApiKalendarRoute: typeof ApiKalendarRoute
@@ -1927,6 +1940,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiJarvisMemoryRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/jarvis-kontext': {
+      id: '/api/jarvis-kontext'
+      path: '/api/jarvis-kontext'
+      fullPath: '/api/jarvis-kontext'
+      preLoaderRoute: typeof ApiJarvisKontextRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/jarvis-dokument': {
       id: '/api/jarvis-dokument'
       path: '/api/jarvis-dokument'
@@ -2198,6 +2218,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiIngestRoute: ApiIngestRoute,
   ApiInspiraciaRoute: ApiInspiraciaRoute,
   ApiJarvisDokumentRoute: ApiJarvisDokumentRoute,
+  ApiJarvisKontextRoute: ApiJarvisKontextRoute,
   ApiJarvisMemoryRoute: ApiJarvisMemoryRoute,
   ApiJarvisRanoRoute: ApiJarvisRanoRoute,
   ApiKalendarRoute: ApiKalendarRoute,

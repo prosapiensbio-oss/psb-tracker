@@ -27,6 +27,10 @@ const TIENE: Record<string, string> = {
   vzas_settings: `SELECT key, value, updated_at FROM main.vzas_settings WHERE NOT ${JE_TAJNY("key")}`,
   vzas_audit: `SELECT id, at, actor, action, payment_id, month, ${SKRY("old_value")}, ${SKRY("new_value")}, reason FROM main.vzas_audit`,
   users: "SELECT login, name, active, created_at, last_login FROM main.users",
+  // Adresa iCal je súkromný kľúč ku kalendáru, kľúče push odberu tiež.
+  kal_zdroje: "SELECT id, trener, aktivny, posledne_ok, posledna_chyba, created_at FROM main.kal_zdroje",
+  push_odbery: "SELECT kto, zariadenie, created_at, posledne_ok, chyba FROM main.push_odbery",
+  login_pokusy: "SELECT 0 AS pocet WHERE 0",
 };
 
 const MENA = Object.keys(TIENE).join("|");
@@ -39,7 +43,7 @@ export function bezpecnySql(raw: string): { sql: string } | { chyba: string } {
   if (sql.includes(";")) return { chyba: "Len jeden dopyt, bez stredníkov." };
   if (/\b(insert|update|delete|drop|alter|create|replace|attach|detach|pragma|vacuum)\b/i.test(sql))
     return { chyba: "Zápisové a DDL príkazy nie sú povolené — na zmenu dát použi psb-action blok." };
-  if (KVALIFIKOVANE.test(sql)) return { chyba: "Tabuľky vzas_settings, vzas_audit a users sa čítajú bez predpony (main.)." };
+  if (KVALIFIKOVANE.test(sql)) return { chyba: `Tabuľky ${Object.keys(TIENE).join(", ")} sa čítajú bez predpony (main.).` };
 
   const tiene = Object.keys(TIENE)
     .filter((t) => new RegExp(`\\b${t}\\b`, "i").test(sql))

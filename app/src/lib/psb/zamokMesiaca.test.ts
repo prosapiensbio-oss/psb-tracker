@@ -32,5 +32,7 @@ describe("čo zámok mesiaca blokuje", () => {
     // z `payments`) a priradiť sa dá aj po uzamknutí. V krokoch uzávierky
     // teda nemá čo robiť.
     expect(subor("components/psb/App.tsx")).not.toContain("prijmyBezKlienta.filter");
+    // Kroky uzávierky sú od 14. 12. 2026 v stavAppky.ts.
+    expect(subor("lib/psb/stavAppky.ts")).not.toContain("prijmyBezKlienta.filter");
   });
 });

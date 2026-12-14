@@ -60,10 +60,11 @@ describe("otázky o nových klientoch idú Terezke", () => {
 // Jerry, 31. 8. 2026: „to je ďalšia kategória notifikácií, ktoré patria
 // Jerrymu, pretože peniaze má na starosti on."
 describe("peniaze patria Jerrymu", () => {
-  const zdroj = readFileSync(new URL("../../components/psb/App.tsx", import.meta.url).pathname, "utf8");
-  const kontrola = zdroj.slice(zdroj.indexOf("const kontrolaBanky"), zdroj.indexOf("const zmenyMetrik"));
+  // Od 14. 12. 2026 je kontrola banky v stavAppky.ts (App ju len volá).
+  const zdroj = readFileSync(new URL("./stavAppky.ts", import.meta.url).pathname, "utf8");
+  const kontrola = zdroj.slice(zdroj.indexOf("export function kontrolaBankyZ"), zdroj.indexOf("export function zmenyMetrikZ"));
 
-  it("každá kontrola nad bankou a P&L, ktorá zostala v App.tsx, má trénera Jerry", () => {
+  it("každá kontrola nad bankou a P&L, v stavAppky.ts má trénera Jerry", () => {
     // Blok po bloku, nie počtom výskytov: počet by sedel aj vtedy, keby dva
     // trénery pristáli v jednej položke a inej by chýbal.
     //
