@@ -6,7 +6,7 @@ import { citajGmail } from "./gmail.server";
 import { citajMail } from "./jarvisMail.server";
 import { preTrenera } from "./registerServer";
 import type { rannyRegister } from "./rannyRegister.server";
-import { RANO, RANO_SYSTEM, denSlovom, ranoId, ranoZadanie, zvyknutyCas, type PodkladyRana } from "./jarvisRano";
+import { RANO, RANO_SYSTEM, denSlovom, ranoId, terminKlienta, ranoZadanie, zvyknutyCas, type PodkladyRana } from "./jarvisRano";
 
 type Rano = Awaited<ReturnType<typeof rannyRegister>>;
 type Tela = Parameters<typeof citajMail>[2];
@@ -40,14 +40,27 @@ export async function podkladyRana(DB: D1Database, r: Rano, trener: string, tela
   const termin = (x: { client?: string; title: string; detail?: string }) => {
     const c = klienti.find((k) => k.name === x.client || `${x.title} ${x.detail || ""}`.includes(k.name));
     if (!c) return "";
-    const d = treningy.find((u) => u.klient === c.name && u.zaciatok.slice(0, 10) >= den);
-    return ` [ďalší termín: ${d ? `${denSlovom(d.zaciatok)} ${d.zaciatok.slice(11, 16)}` : "nemá"}]`;
+    return terminKlienta(treningy, c.name, den);
   };
 
   const ids = (ml.results as unknown as { id: string }[]).map((x) => x.id);
   let maily = "";
   if (ids.length) {
     try { maily = await citajMail(DB, { ids }, tela); } catch (e) { maily = `Maily sa nepodarilo prečítať: ${String(e).slice(0, 150)}`; }
+  }
+  let fakturyPisucich: string[] = [];
+  if (ids.length) {
+    try {
+      const f = await DB.prepare(
+        `SELECT DISTINCT e.od_meno, v.cislo, v.celkom_czk, v.vystavene, v.splatnost, v.odoslane_at, v.uhradene_at
+         FROM email_spravy e JOIN vydane_faktury v
+           ON v.storno_at IS NULL AND v.vystavene >= ?2 AND (lower(v.odb_email) = lower(e.od_mail) OR (e.klient IS NOT NULL AND v.klient = e.klient))
+         WHERE e.id IN (SELECT value FROM json_each(?1)) ORDER BY v.vystavene`,
+      ).bind(JSON.stringify(ids), posun(den, -45)).all();
+      fakturyPisucich = (f.results as unknown as { od_meno: string; cislo: string; celkom_czk: number; vystavene: string; splatnost: string; odoslane_at: string | null; uhradene_at: string | null }[])
+        .map((x) => `${x.od_meno}: faktúra ${x.cislo} na ${Math.round(x.celkom_czk)} Kč vystavená ${denSlovom(x.vystavene)}, splatnosť ${denSlovom(x.splatnost)}; `
+          + (x.uhradene_at ? `uhradená ${x.uhradene_at.slice(0, 10)}` : x.odoslane_at ? `Kokpit ju poslal mailom ${x.odoslane_at.slice(0, 10)}` : "Kokpit ju mailom neposlal (mohla ísť inou cestou)"));
+    } catch { /* faktúry nesmú zastaviť ráno */ }
   }
   const gmail = await citajGmail(2);
   let vcera = "";
@@ -67,7 +80,7 @@ export async function podkladyRana(DB: D1Database, r: Rano, trener: string, tela
     zvykne: spomenuti.map((c) => ({ klient: c.name, kedy: zvyknutyCas(treningy.filter((u) => u.klient === c.name && u.zaciatok.slice(0, 10) < den).map((u) => u.zaciatok)) })).filter((x) => x.kedy),
     pauzy: klienti.filter((c) => c.status === "Pauza").map((c) => ({ klient: c.name, do: c.pauseUntil || "" })),
     dennik: (dn.results as unknown as { client_name: string; note: string; created_at: string }[]).map((x) => ({ kedy: x.created_at, klient: x.client_name, zapis: x.note.slice(0, 300) })),
-    maily, pocetMailov: ids.length, gmail, vcera,
+    maily, pocetMailov: ids.length, fakturyPisucich, gmail, vcera,
     tema: r.tema.tema,
   };
 }

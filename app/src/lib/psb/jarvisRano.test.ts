@@ -47,3 +47,18 @@ it("WAV má hlavičku a správnu dĺžku", () => {
   expect(b.slice(0, 4) + b.slice(8, 12)).toBe("RIFFWAVE");
   expect(b.length).toBe(44 + 320);
 });
+
+import { terminKlienta } from "./jarvisRano";
+describe("terminKlienta (Gažo, 14. 12. 2026)", () => {
+  const t = [
+    { zaciatok: "2026-12-14T08:00", klient: "Peter Gažo" },
+    { zaciatok: "2026-12-18T08:00", klient: "Peter Gažo" },
+    { zaciatok: "2026-12-15T09:00", klient: "Iný" },
+  ];
+  it("dnešný tréning nie je ďalší termín", () => {
+    expect(terminKlienta(t, "Peter Gažo", "2026-12-14")).toBe(" [dnes tréning 08:00; ďalší termín po dnešku: piatok 18. 12. 08:00]");
+  });
+  it("nemá, len keď po dnešku naozaj nič nie je", () => {
+    expect(terminKlienta(t.slice(0, 1), "Peter Gažo", "2026-12-14")).toBe(" [dnes tréning 08:00; ďalší termín po dnešku: nemá]");
+  });
+});
