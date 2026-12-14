@@ -369,3 +369,22 @@ export function mlciPriUkoncenom(
 ): boolean {
   return z.druh === "zrusene" && !!z.klient && neaktivni.has(norm(z.klient)) && !!z.pred && z.pred.slice(0, 16) > zistene.slice(0, 16);
 }
+
+/**
+ * STARÁ SNÍMKA NIE JE ZRUŠENÝ TRÉNING (Jerry, 14. 12. 2026: „kalendár stále
+ * eviduje Radka ako pravidelný termín utorok 13:30 a sem tam sa ma pýta, čo
+ * sa stalo — dokonca aj po pauze").
+ *
+ * Beh 26. 9. 2026 zapísal budúce termíny až do 31. 12. Radkova séria o 13:30
+ * v Googli medzitým skončila (chodí o 9:00), ale jej riadky v Kokpite ostali
+ * a každý sa 14 dní pred dátumom dostal do okna, kde chýbal, a ohlásil sa ako
+ * zrušený — dvakrát týždenne od októbra. Okno sa sťahuje niekoľkokrát denne,
+ * takže živá udalosť má `naposledy` čerstvé; riadok nevidený týždeň a viac je
+ * pozostatok a zmizne potichu.
+ */
+export const STARA_SNIMKA_DNI = 7;
+export function jeStaraSnimka(naposledy: string | null | undefined, kedy: string): boolean {
+  if (!naposledy) return false;
+  const t = Date.parse(naposledy);
+  return Number.isFinite(t) && Date.parse(kedy) - t > STARA_SNIMKA_DNI * 86400000;
+}

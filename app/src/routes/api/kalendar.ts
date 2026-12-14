@@ -14,7 +14,7 @@ import { pravidloCelehoMena, typRucnePreNovu, zapisTrening, znamiKlienti } from 
 import { normName } from "../../lib/psb/format";
 import { citajIcal } from "../../lib/psb/ical";
 import { presunyZmien, uzavriZjavnePresuny } from "../../lib/psb/kalendarPresuny.server";
-import { DOZADU_ZMIZNUTIE_DNI, mlciPriUkoncenom, ohlasitZmenu, prenosRucnych, sparujZmeny, najdiPresun, uidyVIcale, zmizlaPoKonci, zmiznuteStarsie } from "../../lib/psb/kalendarZmeny";
+import { DOZADU_ZMIZNUTIE_DNI, jeStaraSnimka, mlciPriUkoncenom, ohlasitZmenu, prenosRucnych, sparujZmeny, najdiPresun, uidyVIcale, zmizlaPoKonci, zmiznuteStarsie } from "../../lib/psb/kalendarZmeny";
 import { chybaZdroja, NEDOKONCENE, odmietnutPokles, POKLES_TEXT, stiahniIcal, textPoklesu, vyberZdroj, zdrojNaDobeh, type ZdrojSPokusom } from "../../lib/psb/kalendarZdroje";
 
 // Kalendár — predbežný obraz týždňa medzi dvoma exportmi z PTmindera.
@@ -50,7 +50,7 @@ type ZdrojStav = {
   id: string; trener: string; aktivny: number; posledne_ok: string | null; posledna_chyba: string | null;
   snimka_kedy: string | null; snimka_ok: number | null; snimka_chyba: string | null;
 };
-type Ulozena = { uid: string; trener: string; zaciatok: string; koniec: string; nazov: string; klient: string | null; typ: string | null; typ_rucne: number | null; klient_rucne: number | null; zmizla_at: string | null; prvy_raz: string | null };
+type Ulozena = { uid: string; trener: string; zaciatok: string; koniec: string; nazov: string; klient: string | null; typ: string | null; typ_rucne: number | null; klient_rucne: number | null; zmizla_at: string | null; prvy_raz: string | null; naposledy?: string | null };
 
 // Mená známych klientov skladá `znamiKlienti` (nahodTrening.server) — sessions
 // z PTmindera stoja od 19. 10. 2026, nový klient by v nich nebol (21. 10. 2026).
@@ -112,7 +112,7 @@ async function snimka(DB: D1Database, z: Zdroj) {
   }
 
   const stare = ((await DB.prepare(
-    "SELECT uid, trener, zaciatok, koniec, nazov, klient, typ, typ_rucne, klient_rucne, zmizla_at, prvy_raz FROM kal_udalosti WHERE trener = ? AND zaciatok >= ? AND zaciatok <= ?",
+    "SELECT uid, trener, zaciatok, koniec, nazov, klient, typ, typ_rucne, klient_rucne, zmizla_at, prvy_raz, naposledy FROM kal_udalosti WHERE trener = ? AND zaciatok >= ? AND zaciatok <= ?",
   ).bind(z.trener, od, do_).all()).results || []) as unknown as Ulozena[];
   const prveStiahnutie = stare.length === 0;
   const podlaUid = new Map(stare.map((s) => [s.uid, s]));
@@ -212,6 +212,8 @@ async function snimka(DB: D1Database, z: Zdroj) {
     // a zmazanie CEZ KOKPIT sa poistky netýka — to zapisuje zmizla_at priamo.
     if (s.prvy_raz && Date.parse(kedy) - Date.parse(s.prvy_raz) < 12 * 3600 * 1000) continue;
     prikazy.push(DB.prepare("UPDATE kal_udalosti SET zmizla_at = ? WHERE uid = ? AND trener = ?").bind(kedy, s.uid, z.trener));
+    // Riadok, ktorý kalendár dlho nevidel, nie je zrušený tréning, ale stará snímka (Radek 13:30).
+    if (jeStaraSnimka(s.naposledy, kedy)) continue;
     zmena("zrusene", s.uid, s.nazov, s.klient, s.zaciatok, null, s.typ);
   }
 

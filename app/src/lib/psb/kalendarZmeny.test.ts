@@ -256,3 +256,16 @@ describe("prenosRucnych — presun priamo v Googli", () => {
     expect(prenosRucnych([n1], [s1, s2], new Set([n1.uid])).size).toBe(0);
   });
 });
+
+import { jeStaraSnimka } from "./kalendarZmeny";
+describe("jeStaraSnimka (Radek 13:30, 14. 12. 2026)", () => {
+  test("riadok nevidený od 26. 9. je pozostatok, nie zrušenie", () => {
+    expect(jeStaraSnimka("2026-09-26T15:09:28.207Z", "2026-12-15T15:00:00.000Z")).toBe(true);
+  });
+  test("udalosť videná pred pár hodinami je živá — jej zmiznutie sa hlási", () => {
+    expect(jeStaraSnimka("2026-12-14T06:00:18.904Z", "2026-12-14T15:00:00.000Z")).toBe(false);
+  });
+  test("bez údaja sa nič neumlčí", () => {
+    expect(jeStaraSnimka(null, "2026-12-14T15:00:00.000Z")).toBe(false);
+  });
+});
