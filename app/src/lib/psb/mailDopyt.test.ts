@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import { naDopyt, rozdelAdresu, telefonZTextu, zFormulara } from "./mailDopyt";
+import { naDopyt, podvodMeta, rozdelAdresu, telefonZTextu, zFormulara } from "./mailDopyt";
 import { dekoduj, dekodujTelo, imapDatum, rozoberOdpoved } from "./imapParse";
 
 const sprava = (o: Partial<Parameters<typeof naDopyt>[0]> = {}) => ({
@@ -331,5 +331,25 @@ describe("pošta, ktorá sa vydáva za Metu (30. 11. 2026)", () => {
       text: "Dobrý den, našel jsem vás na Facebooku a mám zájem o úvodní hodinu. Bolí mě záda.",
     }), ["info@prosapiens.cz"], []);
     expect("dopyt" in r).toBe(true);
+  });
+});
+
+describe("podvod v mene Mety", () => {
+  it("meno Meta z cudzej domény je podvod, aj keď v tele stojí trénink", () => {
+    const v = naDopyt(sprava({
+      od: "Meta Business Suite <facebook27@support-verrify.com>",
+      predmet: "Gratulujeme! Stránka ProSapiens Biomechanic má nárok na bezplatné získání ověřovacího odznaku Meta.",
+      text: "Vaše stránka o tréninku a bolesti zad splňuje podmínky.",
+    }));
+    expect(v).toEqual({ preskocene: "podvod — vydáva sa za Metu (support-verrify.com)" });
+  });
+  it("Business Manager z hocijakej domény", () => {
+    expect(podvodMeta("Business Manager <noreplymeta@lermansny.com>", "Oznámení o kontrole")).toContain("lermansny.com");
+  });
+  it("skutočná Meta a bežný človek podvod nie sú", () => {
+    expect(podvodMeta("Facebook <notification@facebookmail.com>", "Meta: nový komentář")).toBeNull();
+    expect(podvodMeta("Instagram <security@mail.instagram.com>", "Kód")).toBeNull();
+    expect(podvodMeta("Jana Nováková <jana@seznam.cz>", "Dotaz na trénink")).toBeNull();
+    expect(podvodMeta("Metoděj Král <metodej@seznam.cz>", "Dotaz")).toBeNull();
   });
 });

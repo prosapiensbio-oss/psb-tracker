@@ -74,7 +74,8 @@ export async function ulozHlavicky(DB: D1Database, spravy: ImapSprava[], validit
        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?14, ?13)`,
     ).bind(`${validity}:${s.uid}`, Number(s.uid), validity, r.odMeno, r.odMail, r.odpovedatMail, (s.komu || "").slice(0, 300),
       (s.predmet || "").slice(0, 300), datum, r.kategoria, r.klient, r.dovod.slice(0, 120), teraz,
-      starsieAkoVybavene && datum < starsieAkoVybavene ? "vybavene" : "nove");
+      // Podvod sa rovno odkladá — v schránke ostáva, v Kokpite nesvieti.
+      r.dovod.startsWith("podvod") ? "odstranene" : starsieAkoVybavene && datum < starsieAkoVybavene ? "vybavene" : "nove");
   });
   const vys = await DB.batch(prikazy);
   return vys.reduce((a, x) => a + (x.meta?.changes || 0), 0);

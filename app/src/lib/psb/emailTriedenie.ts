@@ -1,5 +1,5 @@
 import type { ImapSprava } from "./imapParse";
-import { naDopyt, rozdelAdresu, zFormulara } from "./mailDopyt";
+import { naDopyt, podvodMeta, rozdelAdresu, zFormulara } from "./mailDopyt";
 
 /**
  * KARTA EMAIL — triedenie schránky info@ (Jerry, 12. 11. 2026, návrh D).
@@ -66,6 +66,11 @@ export function roztried(v: ImapSprava, vlastne: string[], ignoruj: string[], zn
   const odMail = (form?.email || reply.email || od.email || "").toLowerCase();
   const odMeno = (form?.meno || (reply.email ? reply.meno : "") || od.meno || odMail).trim();
   const zaklad = { odMeno: odMeno.slice(0, 120), odMail: odMail.slice(0, 160), odpovedatMail: odMail.slice(0, 160) };
+
+  // Podvod v mene Mety ide pred všetko: na kartu ani do rannej správy nepatrí
+  // (`ulozHlavicky` ho rovno odloží ako odstránený).
+  const meta = form ? null : podvodMeta(v.od, v.predmet || "");
+  if (meta) return { ...zaklad, kategoria: "ostatne", klient: null, dovod: meta };
 
   const klientMailom = odMail ? znami.klientPodlaMailu.get(odMail) : undefined;
   if (klientMailom) return { ...zaklad, kategoria: "klient", klient: klientMailom, dovod: "e-mail klienta" };

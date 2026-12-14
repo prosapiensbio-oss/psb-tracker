@@ -239,6 +239,31 @@ export function zFormulara(v: MailVstup, vlastneDomeny: string[] = []): { meno: 
  * `vlastne` sú adresy PSB — správa od seba samého je preposlanie alebo kópia,
  * nie nový človek. Výnimka je práve formulár, ktorý chodí z webu.
  */
+/**
+ * PODVOD V MENE METY sa pozná podľa DOMÉNY, nie podľa slov (14. 12. 2026).
+ *
+ * Jerry: „vedeli by sme ten mail od Meta Business nejako vypnúť alebo
+ * blokovať?“ Od 17. 11. ich prišlo osem a každý z inej domény
+ * (support-verrify.com, eandeproductions.com, simkoeyedesign.com…), takže
+ * blokovať odosielateľa nemá zmysel. Slovný zoznam `PODVODNE` chytil len
+ * jeden: dva najnovšie („nárok na ověřovací odznak“) mali v tele „trénink“
+ * a spadli medzi NOVÝCH ĽUDÍ ako možný dopyt.
+ *
+ * Pravidlo: meno odosielateľa alebo predmet sa hlási k Mete, Facebooku či
+ * Instagramu, a adresa NIE JE z domény Mety. Skutočná Meta píše len z nich.
+ */
+const META_DOMENY = ["facebookmail.com", "facebook.com", "meta.com", "metamail.com", "instagram.com", "mail.instagram.com", "fb.com", "business.facebook.com", "support.facebook.com"];
+const META_MENO = /\b(meta|facebook|instagram|business\s*(manager|suite|support|center|help))\b/i;
+
+export function podvodMeta(od: string, predmet: string): string | null {
+  const { meno, email } = rozdelAdresu(od);
+  const domena = (email.split("@")[1] || "").toLowerCase();
+  if (!domena) return null;
+  if (META_DOMENY.some((d) => domena === d || domena.endsWith("." + d))) return null;
+  const hlasiSa = META_MENO.test(meno) || /\bmeta\b|business manager|business suite/i.test(predmet || "");
+  return hlasiSa ? `podvod — vydáva sa za Metu (${domena})` : null;
+}
+
 export function naDopyt(v: MailVstup, vlastne: string[] = [], ignoruj: string[] = []): MailVysledok {
   const { meno, email } = rozdelAdresu(v.od);
   const predmet = (v.predmet || "").toLowerCase();
@@ -271,6 +296,8 @@ export function naDopyt(v: MailVstup, vlastne: string[] = [], ignoruj: string[] 
   }
 
   if (!email) return { preskocene: "bez odosielateľa" };
+  const meta = podvodMeta(v.od, v.predmet || "");
+  if (meta) return { preskocene: meta };
   if (vlastne.some((a) => a && email === a.toLowerCase())) return { preskocene: "vlastná adresa" };
   // Čokoľvek z vlastnej domény je preposlanie, kópia alebo hláška webu —
   // nie nový človek. (Formulár sa rieši vyššie a ten si so sebou nesie
