@@ -3375,3 +3375,31 @@ Marketing → Mailer, naostro od 7. 11. 2026. Mail odchádza výhradne po Jerryh
 - **Klik na `/m/` sa do klikov nepočíta** — Resend meria aj odkaz na odhlásenie.
 - **Odkaz `/m/` nič nezapíše pri GET,** lebo poštové filtre odkazy otvárajú samy. Zapíše POST.
 - **Znenie súhlasu** je v `mailSuhlas.ts` s verziou. Pri zmene vety pridaj verziu, starú nemeň.
+
+## Jarvisov kontext skladá server (od 14. 12. 2026)
+
+Jerry: „čo by sa muselo stať, aby Jarvis videl a vedel všetko, čo je v Kokpite?“
+Do 14. 12. skladal `<data>` prehliadač — Jarvis videl len to, čo stihla načítať
+otvorená karta, a o SMS Gažovi tvrdil, že sa neevidujú (v audite stála od rána).
+
+- **`lib/psb/jarvisKontext.server.ts`** volá tie isté GET obsluhy ako App
+  (`Route.options.server.handlers.GET`, s cookie toho, kto sa pýta), plní sklady
+  vzas/marketing a skladá kontext. `chat.ts` ho berie namiesto `body.context`
+  (ten je len záloha pri chybe), drží ho 3 min na používateľa (cache promptu).
+  `/api/jarvis-kontext` ho vráti na kontrolu.
+- **Register, uzávierka, fronty a samotné `buildAiContext` žijú v `stavAppky.ts`**
+  (`registerZ`, `kontrolaBankyZ`, … `aiKontextZ`); App ich volá v useMemo,
+  server v reťazi. Banka a faktúry sú v `peniazeZFio.ts`.
+  **Nový vstup do aiContext = pole v `StavAppky` + načítanie v
+  `jarvisKontext.server.ts`.** Kto ho pridá len do App, Jarvis ho neuvidí.
+- **Overenie zmeny:** v prehliadači `window.__psbAiKontext` vs
+  `fetch('/api/jarvis-kontext')` — porovnať kľúč po kľúči. Pri nasadení 14. 12.
+  sedelo 46 zo 47 do znaku; `marketing.webObsah.titulky` má iné PORADIE (prehliadač
+  radí `localeCompare` po česky, worker nie), obsah je ten istý.
+- **Worker → worker cez workers.dev vracia 404.** Bitcoin ide väzbou `BTC`
+  (`env.BTC.fetch`). Ranný register to robil verejnou adresou a BTC kontrolu
+  ticho preskakoval — opravené v ten istý deň.
+- **`auditSlovnik.ts`** — význam všetkých druhov záznamov vo `vzas_audit`
+  (v stabilnom bloku promptu). Test zlyhá, keď kód zapíše akciu bez hesla.
+  **`schemaDb.test.ts`** zlyhá, keď tabuľka z migrácií chýba v `SCHEMA_DB`
+  (alebo vo VYNIMKY s dôvodom).
