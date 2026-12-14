@@ -18,6 +18,7 @@ import { ZAPISUJ_PRAVIDLA } from "../../lib/psb/jarvisRano";
 import { tela } from "./email";
 import { BALICKY_NA_DALSI } from "../../lib/psb/fakturaNaDalsi";
 import { CENA_UVODNEHO } from "../../lib/psb/sedeniaZKalendara";
+import { SMS_DNI, textSmsPrehladu, type SmsRiadok } from "../../lib/psb/smsPrehlad";
 
 // Sonnet 5 runs every normal turn — fast enough that the answer starts well inside
 // the ~30s gateway window. "Hlboká debata" swaps in Opus for the strategic
@@ -785,6 +786,22 @@ async function mailingKanal(): Promise<string> {
   }
 }
 
+/** Komu kedy odišla SMS (viď smsPrehlad.ts — Gažo, 14. 12. 2026). */
+async function smsKlientom(): Promise<string> {
+  const { DB } = bindings();
+  if (!DB) return "";
+  try {
+    const rs = await DB.prepare(
+      `SELECT at, action, payment_id predmet, actor, new_value neu, old_value chyba FROM vzas_audit
+        WHERE action LIKE 'sms-%' AND action <> 'sms-brana-nastavena' AND at >= datetime('now', ?1)
+        ORDER BY at DESC LIMIT 150`,
+    ).bind(`-${SMS_DNI} days`).all<SmsRiadok>();
+    return textSmsPrehladu(rs.results || []);
+  } catch {
+    return "";
+  }
+}
+
 async function novinkyAlgoritmov(): Promise<string> {
   const { DB } = bindings();
   if (!DB) return "";
@@ -952,6 +969,7 @@ export const Route = createFileRoute("/api/chat")({
         const pamat = await nacitajPamat();
         const algo = await novinkyAlgoritmov();
         const mailing = await mailingKanal();
+        const sms = await smsKlientom();
         const system = [
           {
             type: "text",
@@ -963,6 +981,7 @@ export const Route = createFileRoute("/api/chat")({
             : []),
           ...(algo ? [{ type: "text", text: algo }] : []),
           ...(mailing ? [{ type: "text", text: mailing }] : []),
+          ...(sms ? [{ type: "text", text: sms }] : []),
           // Druhý bod cache. Dáta (~50k tokenov) sú v rámci jednej otázky
           // rovnaké v každom kole nástrojov a pri doplňujúcej otázke do 5 min
           // tiež. Bez bodu sa platili celé pri KAŽDOM kole — Anthropic 15. 10.
