@@ -79,8 +79,13 @@ export function VyberMena({ hodnota, mena, onZmen, placeholder = "píš meno…"
         autoFocus={autoFocus}
         // Bez týchto štyroch si iOS aj macOS políčko vyloží ako meno osoby
         // a ponúkne kontakty z adresára — tie potom ležia NAD našou roletou.
+        //
+        // `autoComplete` NIE JE "off": Chrome "off" pri poliach, ktoré si
+        // vyloží ako meno, IGNORUJE a ponúkne uložené adresy (14. 12. 2026
+        // v Termínoch: „Lenka Cechova Biocom optima…“ nad našou roletou).
+        // Hodnotu, ktorú nepozná, Chrome rešpektuje a adresy neponúkne.
         name="psb-vyber"
-        autoComplete="off"
+        autoComplete="psb-vyber-mena"
         autoCorrect="off"
         autoCapitalize="off"
         spellCheck={false}
