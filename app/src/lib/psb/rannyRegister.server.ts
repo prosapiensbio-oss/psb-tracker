@@ -35,7 +35,11 @@ async function btcPlatby(): Promise<{ klient: string | null; datum: string; czk:
     const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(token), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
     const sig = [...new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`exp=${exp}`)))]
       .map((b) => b.toString(16).padStart(2, "0")).join("");
-    const r = await fetch(`https://btc.prosapiensbio.workers.dev/api/reserve?exp=${exp}&sig=${sig}&platby=1`);
+    // Väzbou BTC, nie verejnou adresou — worker → worker cez workers.dev
+    // vracia 404 a kontrola sa tak do 14. 12. 2026 ticho preskakovala.
+    const url = `https://btc.prosapiensbio.workers.dev/api/reserve?exp=${exp}&sig=${sig}&platby=1`;
+    const env = bindings() as { BTC?: { fetch: (req: Request) => Promise<Response> } };
+    const r = env.BTC ? await env.BTC.fetch(new Request(url)) : await fetch(url);
     if (!r.ok) return [];
     const j = (await r.json()) as { platby?: { klient: string | null; datum: string; czk: number | null; sats?: number }[] };
     return j.platby || [];

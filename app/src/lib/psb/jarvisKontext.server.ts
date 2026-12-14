@@ -36,6 +36,7 @@ import { Route as RFio } from "../../routes/api/fio";
 import { Route as RFaktury } from "../../routes/api/faktury";
 import { Route as RBtc } from "../../routes/api/btc-reserve";
 
+import { bindings } from "../bindings.server";
 import { capacityByTrainer, deriveClients, deriveSixM, monthlyFinance, nastavObjednaneZKalendara, type BtcKnihaPlatba } from "./compute";
 import type { PSBData } from "./types";
 import type { BtcNakup, BtcReserve } from "./client";
@@ -125,7 +126,10 @@ export async function jarvisKontextZoServera(request: Request): Promise<{ kontex
   const btcOdkaz = await zavolaj(RBtc, "/api/btc-reserve?platby=1&vyplaty=1&nakupy=1");
   if (btcOdkaz?.ok && btcOdkaz.url) {
     try {
-      const s = await fetch(btcOdkaz.url);
+      // Väzbou, nie verejnou adresou: worker → worker cez workers.dev na tom
+      // istom účte vracia 404 (overené 14. 12. 2026 práve tu).
+      const env = bindings() as { BTC?: { fetch: (req: Request) => Promise<Response> } };
+      const s = env.BTC ? await env.BTC.fetch(new Request(btcOdkaz.url)) : await fetch(btcOdkaz.url);
       if (s.ok) {
         const j = (await s.json()) as BtcReserve & { ok?: boolean };
         btc = j.ok === false ? null : j;
