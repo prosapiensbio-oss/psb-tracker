@@ -438,7 +438,7 @@ async function stavPlatieb(DB: D1Database) {
   const [vlastne, fio, mapa, nieKlient, mena, pt, horizont, faktury, firmy, idoklad, kontakty, polozky, ceny] = await DB.batch([
     DB.prepare("SELECT id, klient, datum, suma_czk, sposob, fio_id, poznamka, zrusene_at, vopred, created_at FROM platby ORDER BY datum DESC"),
     // Predaj produktu a iný príjem nie sú platby klienta — do frontu nepatria.
-    DB.prepare("SELECT id, date, amount_czk, counterparty, note, typ FROM fio_transactions WHERE amount_czk > 0 AND COALESCE(category, '') NOT IN ('prijem.produkt', 'prijem.ine') ORDER BY date DESC"),
+    DB.prepare("SELECT id, date, amount_czk, counterparty, note, typ FROM fio_transactions WHERE amount_czk > 0 AND COALESCE(category, '') NOT IN ('prijem.produkt', 'prijem.ine', 'vyplaty.jerry') ORDER BY date DESC"),
     DB.prepare("SELECT vzor, klient FROM platba_mapovanie"),
     DB.prepare("SELECT fio_id FROM platba_nie_klient"),
     // Mená klientov: export PTmindera stojí od 19. 10. 2026, preto aj kalendár

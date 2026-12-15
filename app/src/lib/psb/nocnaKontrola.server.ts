@@ -44,7 +44,7 @@ export async function spustiKontroluDat(DB: D1Database, dnes = dnesPraha()): Pro
     DB.prepare(
       `SELECT f.id, f.date, f.amount_czk, f.counterparty, f.note, f.typ FROM fio_transactions f
         WHERE f.amount_czk > 0 AND f.date >= ?1
-          AND COALESCE(f.category, '') NOT IN ('prijem.produkt', 'prijem.ine')
+          AND COALESCE(f.category, '') NOT IN ('prijem.produkt', 'prijem.ine', 'vyplaty.jerry')
           AND COALESCE(f.typ, '') <> 'hotovosť'
           AND f.id NOT IN (SELECT fio_id FROM platby WHERE fio_id IS NOT NULL AND zrusene_at IS NULL)
           AND f.id NOT IN (SELECT fio_id FROM platba_nie_klient)`,

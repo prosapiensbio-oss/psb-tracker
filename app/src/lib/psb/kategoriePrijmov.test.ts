@@ -53,6 +53,10 @@ describe("hotovosť vložená na účet", () => {
   it("je v ponuke pri príjme z banky, nie je to príjem do P&L", () => {
     expect(KATEGORIE_PRIJMU_BANKA.some((k) => k.value === "presun")).toBe(true);
     expect(jeZaradenyPrijem("presun")).toBe(true);
+    // vrátené Jerrymu (15. 12. 2026): nečaká na klienta, do P&L nejde, zníži jeho výplatu
+    expect(jeZaradenyPrijem("vyplaty.jerry")).toBe(true);
+    expect(prijemDoPnl("vyplaty.jerry", "2026-12", "2026-10")).toBe(false);
+    expect(jeVratenieVydavku("vyplaty.jerry", "2026-12")).toBe(true);
     expect(jeKategoriaPrijmu("presun")).toBe(false);
     expect(prijemDoPnl("presun", "2026-11", "2026-10")).toBe(false);
   });

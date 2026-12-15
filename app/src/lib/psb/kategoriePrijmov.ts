@@ -37,12 +37,20 @@ export const jeKategoriaPrijmu = (k: string | null | undefined) => k === PRIJEM_
  * smie. V zošite sa neponúka — tam hotovosť na účet ODCHÁDZA, nie prichádza.
  */
 export const PRESUN_HOTOVOSTI = "presun";
+/**
+ * VRÁTENÉ MNE (Jerry, 15. 12. 2026: darček pre mamu zaplatil firemnou kartou 306 €, sestra vrátila
+ * svoju časť 204 € na Fio a „Iný príjem“ z nej spravil tržbu PSB). Príjem s kategóriou Jerryho výplaty
+ * je VRÁTENIE výplaty (`jeVratenieVydavku`): zníži, čo si vybral, do P&L nejde a most ho pošle Kasičke.
+ * Dovtedy sa to dalo len skrytým rozdelením pohybu.
+ */
+export const VRATENE_JERRYMU = "vyplaty.jerry";
 export const KATEGORIE_PRIJMU_BANKA: { value: string; label: string }[] = [
   ...KATEGORIE_PRIJMU,
   { value: PRESUN_HOTOVOSTI, label: "Hotovosť vložená na účet" },
+  { value: VRATENE_JERRYMU, label: "Vrátené Jerrymu (súkromné, zníži jeho výplatu)" },
 ];
 /** Príjem z banky, ktorý už má zaradenie a na klienta nečaká. */
-export const jeZaradenyPrijem = (k: string | null | undefined) => jeKategoriaPrijmu(k) || k === PRESUN_HOTOVOSTI;
+export const jeZaradenyPrijem = (k: string | null | undefined) => jeKategoriaPrijmu(k) || k === PRESUN_HOTOVOSTI || k === VRATENE_JERRYMU;
 
 export const nazovPrijmu = (k: string | null | undefined) => KATEGORIE_PRIJMU.find((x) => x.value === (k || ""))?.label || "";
 
