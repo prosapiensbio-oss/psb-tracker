@@ -2223,6 +2223,37 @@ export function zaverUzMaTermin(
   return buduce.length ? buduce[0].zaciatok : null;
 }
 
+/**
+ * „Ozvať sa a dohodnúť termín“ je zodpovedané, keď klient PO zápise záveru
+ * naozaj trénoval — vrátil sa, dohoda prebehla.
+ *
+ * 15. 12. 2026 Jerrymu vyskočilo „Z 2026-08-13: Martin Spok sa ozval, že
+ * príde až v septembri — malo sa overiť: ozvať sa mu… Zabralo to?“ Martin sa
+ * vrátil 4. 9. a trénoval do 20. 11.; záver nikto nezavrel a celý čas ho
+ * umlčoval len budúci termín v kalendári (`zaverUzMaTermin`). Keď Martin pre
+ * zranenie lakťa zrušil zvyšok roka, posledný budúci termín zmizol a otázka
+ * spred štyroch mesiacov sa vrátila — hoci na ňu odpovedali jeho tréningy.
+ *
+ * Len pre závery, ktoré žiadajú OZVAŤ SA alebo DOHODNÚŤ TERMÍN. Záver
+ * „je tréning upravený podľa tehotenstva?“ tréningom zodpovedaný nie je.
+ * Výslovné „pripomeň mi“ a termín pre iného človeka sa neumlčujú.
+ */
+const ZAVER_O_KONTAKTE = /ozva[tť] sa|ozve sa|dohodn\S*\s+(?:si\s+)?(?:nov\S*\s+)?(?:term[ií]n|tr[ée]ning)/i;
+export function zaverZodpovedanyTreningom(
+  z: { datum?: string | null; zaver?: string | null; tema?: string | null; overit?: string | null; preco?: string | null },
+  menaKlientov: string[],
+  posledny: Record<string, string>,
+): string | null {
+  if (!ZAVER_O_KONTAKTE.test(z.overit || "")) return null;
+  if (/pripom/i.test(`${z.zaver || ""} ${z.preco || ""} ${z.overit || ""}`)) return null;
+  if (ZAVER_PRE_INEHO.test(`${z.zaver || ""} ${z.overit || ""}`)) return null;
+  const meno = klientVZavere(z, menaKlientov);
+  const datum = (z.datum || "").slice(0, 10);
+  if (!meno || !datum) return null;
+  const trening = (posledny[meno] || "").slice(0, 10);
+  return trening > datum ? trening : null;
+}
+
 /** Bez vlastného dátumu overenia platí záver dva týždne. */
 const ZAVER_PLATI_DNI = 14;
 /**
@@ -2637,6 +2668,8 @@ export function deriveAnomalies(
     // sama — presne vtedy, keď je zase pravdivá.
     const termin = zaverUzMaTermin(z, menaKlientov, kal?.udalosti, now);
     if (termin) continue;
+    // Klient po zápise trénoval → „ozvať sa a dohodnúť termín“ je zodpovedané.
+    if (zaverZodpovedanyTreningom(z, menaKlientov, posledny)) continue;
     push(
       `zaver|${z.id}`,
       "blue",

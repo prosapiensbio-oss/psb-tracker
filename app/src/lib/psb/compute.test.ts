@@ -20,6 +20,7 @@ import {
   periodInfo,
   vytazenieSpolu,
   pocetUvodnych,
+  zaverZodpovedanyTreningom,
 } from "./compute";
 import { EMPTY_DATA } from "./types";
 import type { Lead } from "./types";
@@ -1085,5 +1086,24 @@ describe("nočná kontrola dát v registri (16. 11. 2026)", () => {
     const a = zaklad("2026-01-01T00:00:00Z");
     expect(a.some((x) => x.key === nalez.kluc)).toBe(false);
     expect(a.some((x) => x.key === "duch|Svatopluk Stoklásek")).toBe(true);
+  });
+});
+
+describe("zaverZodpovedanyTreningom", () => {
+  const mena = ["Martin Spok", "Anna Kadličkova"];
+  const spok = { datum: "2026-08-13", zaver: "Martin Spok sa ozval, že prídie až v septembri 2026.", overit: "Ozvať sa Martinovi a dohodnúť termín, ak sa neozve sám." };
+  it("klient po zápise trénoval → otázka je zodpovedaná (Martin Spok, 15. 12. 2026)", () => {
+    expect(zaverZodpovedanyTreningom(spok, mena, { "Martin Spok": "2026-11-20" })).toBe("2026-11-20");
+  });
+  it("tréning v deň zápisu alebo skôr nič nezodpovedá", () => {
+    expect(zaverZodpovedanyTreningom(spok, mena, { "Martin Spok": "2026-08-13" })).toBeNull();
+    expect(zaverZodpovedanyTreningom(spok, mena, {})).toBeNull();
+  });
+  it("otázka na obsah tréningu sa tréningom neumlčí", () => {
+    const anna = { datum: "2026-08-31", zaver: "Anna Kadličkova je tehotná — tréning treba prispôsobiť", overit: "Chodí Anna stále a je tréning upravený podľa tehotenstva? Ak áno, dohodnúť, ako ďalej." };
+    expect(zaverZodpovedanyTreningom(anna, mena, { "Anna Kadličkova": "2026-12-01" })).toBeNull();
+  });
+  it("výslovné „pripomeň mi“ sa neumlčí", () => {
+    expect(zaverZodpovedanyTreningom({ ...spok, zaver: "Pripomeň mi ozvať sa Martinovi Spokovi 1. 9." , overit: "Ozvať sa Martinovi" }, mena, { "Martin Spok": "2026-11-20" })).toBeNull();
   });
 });
