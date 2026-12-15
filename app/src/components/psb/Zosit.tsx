@@ -1,4 +1,5 @@
 import { oznam } from "../../lib/psb/obnovaSignal";
+import { fotkaNaCitanie, jeFotka, jeHeic } from "../../lib/psb/fotkaNaCitanie";
 import { useEffect, useRef, useState } from "react";
 
 import { fmtCZK } from "../../lib/psb/format";
@@ -75,12 +76,6 @@ const zDenMesiac = (text: string, rok: string): string | null => {
   return `${rok}-${String(mes).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
 };
 
-const dataUrl = (f: File) => new Promise<string>((res, rej) => {
-  const r = new FileReader();
-  r.onload = () => res(String(r.result));
-  r.onerror = rej;
-  r.readAsDataURL(f);
-});
 
 const denMes = (iso: string) => `${Number(iso.slice(8, 10))}. ${Number(iso.slice(5, 7))}.`;
 const sumaZ = (n: number) => `${n > 0 ? "+" : ""}${fmtCZK(n)}`;
@@ -193,7 +188,11 @@ export function Zosit({ onZapisane }: { onZapisane?: () => void }) {
     setStav("Čítam rukopis…");
     setVysledok(null);
     try {
-      const obrazky = await Promise.all(Array.from(files).slice(0, 4).map(dataUrl));
+      // Každá fotka ide ako JPEG do 2400 px — aj HEIC z iPhonu (15. 12. 2026).
+      const vybrane = Array.from(files).filter(jeFotka);
+      if (!vybrane.length) { setStav("To nie je fotka — pošli JPG, PNG alebo HEIC."); return; }
+      if (vybrane.some(jeHeic)) setStav("Prevádzam HEIC a čítam rukopis…");
+      const obrazky = await Promise.all(vybrane.slice(0, 4).map(fotkaNaCitanie));
       const r = await fetch("/api/zosit", {
         method: "POST",
         credentials: "same-origin",
@@ -304,7 +303,7 @@ export function Zosit({ onZapisane }: { onZapisane?: () => void }) {
           {busy ? "Čítam rukopis…" : riadky ? "Pretiahni sem ďalšiu stranu — alebo klikni" : "Pretiahni sem fotku strany zošita — alebo klikni"}
         </div>
         <div style={{ fontSize: 11, color: C.textDim, marginTop: 4 }}>
-          Aj viac strán naraz. Riadky sa pripoja k tým, čo už máš v náhľade.
+          Aj viac strán naraz (najviac 4), aj HEIC z iPhonu. Riadky sa pripoja k tým, čo už máš v náhľade.
         </div>
       </div>
 
@@ -319,7 +318,7 @@ export function Zosit({ onZapisane }: { onZapisane?: () => void }) {
           <span>— v zošite je len deň a mesiac</span>
         </label>
         <input
-          ref={inputRef} type="file" accept="image/*" multiple capture="environment"
+          ref={inputRef} type="file" accept="image/*,.heic,.heif" multiple capture="environment"
           style={{ display: "none" }}
           onChange={(e) => { void nacitaj(e.target.files); e.target.value = ""; }}
         />
