@@ -103,21 +103,65 @@ async function napis(key: string, zadanie: string): Promise<{ text: string; spot
   return { text, spotreba: { kola: 1, vstup: j.usage?.input_tokens || 0, zapis: 0, citanie: 0, vystup: j.usage?.output_tokens || 0 } };
 }
 
-export type RannaSprava = { id: string; title: string; messages: unknown[] };
+export type RannaSprava = { id: string; title: string; messages: unknown[]; /** Text práve napísanej novej správy (len pri `znova`). */ nova?: string };
 export async function nacitajRannuSpravu(DB: D1Database, id: string): Promise<RannaSprava | null> {
   const x = await DB.prepare("SELECT id, title, messages FROM jarvis_chats WHERE id = ?1").bind(id).first<{ id: string; title: string; messages: string }>();
   if (!x) return null;
   try { return { id: x.id, title: x.title, messages: JSON.parse(x.messages) as unknown[] }; } catch { return null; }
 }
 
-/** Napíše dnešnú správu, alebo vráti tú, ktorá už je. Druhú na ten istý deň nikdy nevyrobí. */
-export async function rannaSprava(DB: D1Database, key: string, trener: string, nacitajRano: () => Promise<Rano>, tela: Tela): Promise<RannaSprava> {
+/** Rozhovor ako text pre model — bez blokov, posledných 4 000 znakov. */
+function rozhovorTextom(messages: unknown[]): string {
+  return (messages as { role?: string; text?: string }[])
+    .map((x) => `${x.role === "user" ? "Jerry" : "Jarvis"}: ${String(x.text || "").replace(/```psb-action[\s\S]*?```/g, "").trim()}`)
+    .filter((x) => x.length > 8).join("\n").slice(-4000);
+}
+
+/** Stav Jerryho kalendára pre novú správu: kedy sa naposledy stiahol a či teraz prešiel. */
+async function stavKalendara(DB: D1Database, trener: string, stiahnute?: { ok: boolean; chyba?: string }): Promise<string> {
+  const z = await DB.prepare("SELECT posledne_ok, posledna_chyba FROM kal_zdroje WHERE trener = ?1 AND aktivny = 1")
+    .bind(trener).first<{ posledne_ok: string | null; posledna_chyba: string | null }>().catch(() => null);
+  const kedy = z?.posledne_ok ? new Date(z.posledne_ok).toLocaleString("sk-SK", { timeZone: "Europe/Prague", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) : "nikdy";
+  if (!stiahnute) return `Pred touto správou sa kalendár nesťahoval; naposledy stiahnutý ${kedy}.`;
+  return stiahnute.ok ? `Stiahnutý práve teraz (${kedy}).`
+    : `Stiahnuť ho teraz NEPODARILO (${String(stiahnute.chyba || z?.posledna_chyba || "bez dôvodu").slice(0, 120)}); údaje sú z ${kedy}.`;
+}
+
+export type ZnovaMoznosti = { znova?: boolean; kalendar?: { ok: boolean; chyba?: string } };
+
+/**
+ * Napíše dnešnú správu, alebo vráti tú, ktorá už je.
+ *
+ * S `znova` napíše NOVÚ aj vtedy, keď dnešná už je (Jerry, 17. 12. 2026:
+ * zmenil sa mu kalendár a chcel nový report). Nová sa PRIPÍŠE na koniec
+ * dnešného ranného rozhovoru — prepísať riadok by zmazalo, čo už Jerry
+ * pod ranú správu napísal. Kalendár sťahuje prehliadač zvlášť TESNE PRED
+ * týmto volaním (`/api/kalendar` akcia `stiahni`): parsovanie iCal je ťažká
+ * práca a v jednej požiadavke s registrom by worker padol na limite CPU.
+ */
+export async function rannaSprava(DB: D1Database, key: string, trener: string, nacitajRano: () => Promise<Rano>, tela: Tela, m: ZnovaMoznosti = {}): Promise<RannaSprava> {
   const den = dnesPraha();
   const id = ranoId(trener, den);
   const hotova = await nacitajRannuSpravu(DB, id);
-  if (hotova) return hotova;
-  const { text, spotreba } = await napis(key, ranoZadanie(await podkladyRana(DB, await nacitajRano(), trener, tela, den)));
+  if (hotova && !m.znova) return hotova;
+  const podklady = await podkladyRana(DB, await nacitajRano(), trener, tela, den);
+  if (m.znova) {
+    podklady.dnesPredtym = hotova ? rozhovorTextom(hotova.messages) : "";
+    podklady.kalendar = await stavKalendara(DB, trener, m.kalendar);
+  }
+  const { text, spotreba } = await napis(key, ranoZadanie(podklady));
   const teraz = new Date().toISOString();
+  if (hotova && m.znova) {
+    // Číta sa znova tesne pred zápisom: medzitým mohla pribudnúť Jerryho odpoveď.
+    const cerstva = (await nacitajRannuSpravu(DB, id)) ?? hotova;
+    await DB.prepare("UPDATE jarvis_chats SET messages = ?1, updated_at = ?2 WHERE id = ?3")
+      .bind(JSON.stringify([...cerstva.messages, { role: "assistant", text }]), teraz, id).run();
+    await DB.prepare("INSERT INTO vzas_audit (id, at, actor, action, month, old_value, new_value) VALUES (?,?,?,?,?,?,?)")
+      .bind(crypto.randomUUID(), teraz, "app", "jarvis-spotreba", null, MODEL, JSON.stringify({ ...spotreba, vyber: "rano-znova", kategoria: RANO })).run().catch(() => {});
+    const ulozena = await nacitajRannuSpravu(DB, id);
+    if (!ulozena) throw new Error("Nová ranná správa sa neuložila.");
+    return { ...ulozena, nova: text };
+  }
   // DO NOTHING: keď sa dve otvorenia stretli, platí prvá správa — v druhej by zmizla odpoveď, ktorú už Jerry napísal.
   await DB.prepare("INSERT INTO jarvis_chats (id, title, messages, archived, kategoria, updated_at) VALUES (?1, ?2, ?3, 0, ?4, ?5) ON CONFLICT(id) DO NOTHING")
     .bind(id, `☀️ Ráno · ${denSlovom(den)}`, JSON.stringify([{ role: "assistant", text }]), RANO, teraz).run();
@@ -125,5 +169,5 @@ export async function rannaSprava(DB: D1Database, key: string, trener: string, n
     .bind(crypto.randomUUID(), teraz, "app", "jarvis-spotreba", null, MODEL, JSON.stringify({ ...spotreba, vyber: "rano", kategoria: RANO })).run().catch(() => {});
   const ulozena = await nacitajRannuSpravu(DB, id);
   if (!ulozena) throw new Error("Ranná správa sa neuložila.");
-  return ulozena;
+  return m.znova ? { ...ulozena, nova: text } : ulozena;
 }

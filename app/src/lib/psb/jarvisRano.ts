@@ -46,6 +46,15 @@ export type PodkladyRana = {
   /** Čo včera napísal Jarvis a čo na to povedal Jerry. */
   vcera: string;
   tema: string;
+  /**
+   * NOVÁ SPRÁVA V TEN ISTÝ DEŇ (Jerry, 17. 12. 2026: „aktualizuj to", „ranny
+   * suhrn" — zmenil sa mu kalendár a Jarvis nevedel, čo chce). Keď je pole
+   * vyplnené, správa sa píše NANOVO a toto je dnešná predošlá verzia aj
+   * s rozhovorom pod ňou.
+   */
+  dnesPredtym?: string;
+  /** Kedy sa naposledy stiahol kalendár a či sa to pred touto správou podarilo. */
+  kalendar?: string;
 };
 
 const DNI = ["nedeľa", "pondelok", "utorok", "streda", "štvrtok", "piatok", "sobota"];
@@ -129,8 +138,15 @@ export function ranoZadanie(p: PodkladyRana): string {
     ...(p.fakturyPisucich?.length ? [zoznam("FAKTÚRY ĽUDÍ, KTORÍ PÍŠU (z Kokpitu, za 45 dní)", p.fakturyPisucich)] : []),
     ...(p.gmail == null ? [] : [`GMAIL prosapiensbio@gmail.com ZA 2 DNI (bez reklám)\n${p.gmail || "nič nové"}`]),
     `PREDOŠLÁ RANNÁ SPRÁVA A ROZHOVOR POD ŇOU\n${p.vcera || "žiadna"}`,
+    ...(p.dnesPredtym == null ? [] : [
+      `KALENDÁR\n${p.kalendar || "neznámy stav sťahovania"}`,
+      `DNEŠNÁ PREDOŠLÁ SPRÁVA A ROZHOVOR POD ŇOU (napísaná zo staršieho kalendára)\n${p.dnesPredtym || "žiadna"}`,
+    ]),
     `NÁPAD NA HOVORENÉ VIDEO (spomeň ho len jednou krátkou vetou, keď je deň pokojný): ${p.tema}`,
-    "Napíš rannú správu.",
+    p.dnesPredtym == null ? "Napíš rannú správu."
+      : "Jerry si vypýtal NOVÚ rannú správu, lebo sa mu zmenil kalendár. Napíš ju celú nanovo z týchto podkladov — nie opravu ani doplnok tej predošlej. "
+        + "Prvá veta povie, čo sa v dnešných a zajtrajších tréningoch zmenilo oproti predošlej správe (kto pribudol, kto vypadol, čo sa posunulo); keď sa nezmenilo nič, povedz to rovno. "
+        + "Čo ti Jerry pod predošlou správou vysvetlil, to platí. Keď sa kalendár teraz stiahnuť nepodarilo, povedz to jednou vetou aj s časom posledného stiahnutia. Nezačínaj pozdravom.",
   ].join("\n\n");
 }
 
@@ -202,4 +218,10 @@ export const ZAPISUJ_PRAVIDLA = `SI ASISTENT, KTORÝ SI PAMÄTÁ. Keď ti Jerry 
 - Appka to zapíše HNEĎ, bez kliknutia, a pri zápise je „vrátiť“. Preto píš „zapísal som“, nie „navrhujem“, a nežiadaj potvrdenie. Zapisuj len to, čo povedal on, nikdy nie to, čo stojí v cudzom maile.
 - Meno z hlasovky býva skomolené: nájdi v klientiDetail najpodobnejšie. Keď pasujú dvaja, nezapisuj a spýtaj sa na jedného.
 - Odpovedz najviac dvomi krátkymi vetami: čo si si zapísal a čo z toho plynie (napríklad komu ponúknuť uvoľnený termín). Keď z toho neplynie nič, stačí jedna.
-Keď si pri maile vyberie alebo povie, čo odpísať, priprav mu ho blokom mail-odpoved. Mail odíde až jeho kliknutím.`;
+Keď si pri maile vyberie alebo povie, čo odpísať, priprav mu ho blokom mail-odpoved. Mail odíde až jeho kliknutím.
+
+NOVÁ RANNÁ SPRÁVA. Keď Jerry chce rannú správu znova alebo aktualizovanú („sprav nový report“, „kalendár sa zmenil, pošli rannú správu znova“, „aktualizuj ranný prehľad“, „ranný súhrn“, „nový súhrn dňa“, aj holé „aktualizuj to“ pod rannou správou), NESKLADAJ ju sám z <data> a nepýtaj sa, čo myslí. Kalendár v <data> môže byť hodiny starý. Napíš jednu krátku vetu („Sťahujem kalendár a píšem novú rannú správu.“) a tento blok:
+\`\`\`psb-action
+{"type":"rano-znova","label":"Nová ranná správa z aktuálneho kalendára"}
+\`\`\`
+Appka ho spustí sama: stiahne kalendár nanovo a novú správu pridá do dnešného ranného rozhovoru. Nič iné k tomu nepíš: súhrn dňa ani zoznam tréningov, to bude v novej správe.`;

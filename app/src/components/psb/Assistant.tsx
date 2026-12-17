@@ -8,7 +8,7 @@ import { jePlatnyCiel, jeVonkajsiOdkaz, mdOdkaz, menoOdkazu, naPlnuAdresu } from
 
 import type { AiContext } from "../../lib/psb/aiContext";
 import {
-  deleteJarvisChat, fetchJarvisMemory, nacitajRano, zapisDoDennika, fetchMonthNotes, fetchPeriods, fetchVzasSettings, saveJarvisChat, saveMonthNote,
+  deleteJarvisChat, fetchJarvisMemory, nacitajRano, novaRannaSprava, zapisDoDennika, fetchMonthNotes, fetchPeriods, fetchVzasSettings, saveJarvisChat, saveMonthNote,
   saveVzasSetting, saveZaver, sendChat, vyhodnotZaver,
 } from "../../lib/psb/client";
 import { C, mix } from "../../lib/psb/theme";
@@ -25,7 +25,7 @@ import * as Sk from "../../lib/psb/sklonovanie";
 import { kampanCelaZBloku, kontrolaKampane, popisKampane, zalozCeluKampan, type KampanCela } from "../../lib/psb/kampanCela";
 
 type ParsedAction = {
-  type: "ack-anomaly" | "unack-anomaly" | "set-override" | "zapis-zaver" | "vyhodnot-zaver" | "novy-ciel" | "kronika" | "odloz-anomaliu" | "uprav-pnl" | "zarad-pohyby" | "mkt-znacka" | "spusti-kampan" | "zastav-kampan" | "naplanuj-obsah" | "uloz-plan" | "reklama-rozpocet" | "reklama-cielenie" | "reklama-nova" | "reklama-stav" | "prompt-claude" | "kampan-cela" | "mail-odpoved" | "mail-moznosti" | "klient-info" | "faktura-navrh";
+  type: "ack-anomaly" | "unack-anomaly" | "set-override" | "zapis-zaver" | "vyhodnot-zaver" | "novy-ciel" | "kronika" | "odloz-anomaliu" | "uprav-pnl" | "zarad-pohyby" | "mkt-znacka" | "spusti-kampan" | "zastav-kampan" | "naplanuj-obsah" | "uloz-plan" | "reklama-rozpocet" | "reklama-cielenie" | "reklama-nova" | "reklama-stav" | "prompt-claude" | "kampan-cela" | "mail-odpoved" | "mail-moznosti" | "klient-info" | "faktura-navrh" | "rano-znova";
   label: string;
   done?: boolean;
   key?: string;
@@ -217,6 +217,9 @@ function parseActions(raw: string): { text: string; actions: ParsedAction[] } {
           const volby = (o.volby as Partial<Volba>[]).filter((v) => String(v?.text || "").trim().length > 2 && v?.nazov)
             .slice(0, 3).map((v) => ({ nazov: String(v.nazov).slice(0, 60), text: String(v.text) }));
           if (volby.length) actions.push({ type: "mail-moznosti", label, data: { id: o.id, od: String(o.od || ""), volby } });
+        // Nová ranná správa (17. 12. 2026) — appka ju spustí sama, kalendár stiahne nanovo.
+        } else if (o?.type === "rano-znova") {
+          actions.push({ type: "rano-znova", label: label || "Nová ranná správa z aktuálneho kalendára" });
         } else if (o?.type === "klient-info") {
           const k = klientInfo(o, dnesPraha());
           if (k) actions.push({ type: "klient-info", label, name: k.name, data: k });
@@ -754,6 +757,9 @@ export function useAssistantChat(
       setLast({ role: "assistant", text: text || "…", actions: acts.length ? acts : undefined });
       // Čo človek sám povedal o klientovi, zapíše sa hneď. Keď to meno v jeho
       // vete nepadlo (omyl, alebo to Jarvis vyčítal inde), ostane tlačidlo.
+      // „Sprav nový ranný report“ — Jerry to práve povedal, tak sa nepýta druhýkrát klikom.
+      const znova = asistent ? acts.findIndex((a) => a.type === "rano-znova") : -1;
+      if (znova >= 0) await novaRanna(history.length, znova);
       if (asistent) for (const [ai, a] of acts.entries()) {
         if (a.type !== "klient-info") continue;
         if (jeMenovany(a.name || "", q)) await zapisKlienta(history.length, ai, a);
@@ -808,8 +814,30 @@ export function useAssistantChat(
     upravAkciu(mi, ai, { vratene: true, chyba: dovod ? `V denníku oprava chýba: ${dovod}` : undefined });
   }
 
+  /**
+   * Nová ranná správa z čerstvého kalendára. Server ju pripíše do dnešného
+   * ranného rozhovoru a appka ju ukáže aj v tom, kde padla prosba. Pri chybe
+   * ostane tlačidlo „skúsiť znova“.
+   */
+  async function novaRanna(mi: number, ai: number) {
+    setBusy(true);
+    const r = await novaRannaSprava(setStav);
+    setBusy(false);
+    setStav("");
+    if (!r.ok || !r.id || !r.messages) {
+      upravAkciu(mi, ai, { chyba: r.error === "no_key" ? "Chýba kľúč k AI, novú správu nenapíšem." : `Nová správa neprišla: ${String(r.error || "bez dôvodu").slice(0, 200)}` });
+      return;
+    }
+    upravAkciu(mi, ai, { done: true, chyba: undefined });
+    // Ukáže sa tam, kde sa Jerry pýtal. Prepnúť rozhovor by zahodilo jeho
+    // ešte neuložený koniec (ukladá sa s odstupom); v rannom rozhovore už je.
+    const { text, actions: acts } = parseActions(r.nova || "");
+    if (text) setMsgs((m) => [...m, { role: "assistant", text, actions: acts.length ? acts : undefined }]);
+  }
+
   function runAction(mi: number, ai: number) {
     const prva = msgs[mi]?.actions?.[ai];
+    if (prva?.type === "rano-znova") { if (!prva.done && !busy) void novaRanna(mi, ai); return; }
     if (prva?.type === "klient-info") { if (!prva.done) void zapisKlienta(mi, ai, prva); return; }
     setMsgs((prev) => {
       const next = prev.map((m) => ({ ...m, actions: m.actions ? m.actions.map((a) => ({ ...a })) : undefined }));
@@ -1419,6 +1447,15 @@ export function ChatConversation({ chat, autoFocus, onClientClick, onNavigate, o
                         style={{ background: "none", border: "none", padding: "4px 2px", margin: "-4px 0", color: C.accentLight, cursor: "pointer", font: "inherit", textDecoration: "underline" }}>{a.done ? "vrátiť" : "zapísať"}</button>}
                 </div>
                 {!a.vratene && <div style={{ color: C.textMuted }}>{String(a.data?.poznamka || "")}</div>}
+                {a.chyba && <div role="alert" style={{ color: C.red }}>{a.chyba}</div>}
+              </div>
+            ) : a.type === "rano-znova" ? (
+              <div key={ai} style={{ marginTop: 6, padding: "8px 11px", borderRadius: 9, border: `1px solid ${a.done ? mix(C.green, 40) : C.border}`, background: a.done ? mix(C.green, 8) : "transparent", fontSize: 12.5, lineHeight: 1.45, color: C.text }}>
+                <div style={{ display: "flex", gap: 10, alignItems: "baseline" }}>
+                  <span style={{ flex: 1, fontWeight: 600 }}>{a.done ? "✓ " : ""}{a.done ? "Nová ranná správa je napísaná" : a.label}</span>
+                  {!a.done && !busy && <button type="button" onClick={() => runAction(mi, ai)}
+                    style={{ background: "none", border: "none", padding: "4px 2px", margin: "-4px 0", color: C.accentLight, cursor: "pointer", font: "inherit", textDecoration: "underline" }}>{a.chyba ? "skúsiť znova" : "napísať"}</button>}
+                </div>
                 {a.chyba && <div role="alert" style={{ color: C.red }}>{a.chyba}</div>}
               </div>
             ) : a.type === "mail-moznosti" ? (

@@ -441,6 +441,28 @@ export async function nacitajRano(): Promise<{ ok: boolean; id?: string; title?:
   } catch { return { ok: false, error: "spojenie zlyhalo" }; }
 }
 
+/**
+ * NOVÁ RANNÁ SPRÁVA Z AKTUÁLNEHO KALENDÁRA (Jerry, 17. 12. 2026).
+ * Dva kroky v dvoch požiadavkách: najprv sa stiahne Jerryho kalendár (iCal
+ * je ťažká práca, s registrom v jednej požiadavke by worker padol na CPU),
+ * až potom server napíše správu. Keď stiahnutie zlyhá, správa vznikne aj tak
+ * a povie, z ktorej hodiny je kalendár.
+ */
+export async function novaRannaSprava(naKrok?: (krok: string) => void): Promise<{ ok: boolean; id?: string; title?: string; messages?: unknown[]; nova?: string; error?: string }> {
+  naKrok?.("Sťahujem kalendár…");
+  let kalendar: { ok: boolean; chyba?: string };
+  try {
+    const j = (await (await post("/api/kalendar", { akcia: "stiahni", trener: "Jerry" })).json()) as { ok?: boolean; error?: string; vysledok?: { ok?: boolean; chyba?: string } };
+    kalendar = j.ok && j.vysledok?.ok ? { ok: true } : { ok: false, chyba: j.vysledok?.chyba || j.error || "bez dôvodu" };
+  } catch { kalendar = { ok: false, chyba: "spojenie zlyhalo" }; }
+  naKrok?.("Píšem novú rannú správu…");
+  try {
+    const r = await post("/api/jarvis-rano", { znova: true, kalendar });
+    const t = await r.text();
+    try { return JSON.parse(t) as { ok: boolean; error?: string }; } catch { return { ok: false, error: `HTTP ${r.status}: ${t.slice(0, 300)}` }; }
+  } catch { return { ok: false, error: "spojenie zlyhalo" }; }
+}
+
 /** Zápis do denníka klienta. Vráti null, keď prešiel, inak dôvod. */
 export async function zapisDoDennika(name: string, note: string): Promise<string | null> {
   try {

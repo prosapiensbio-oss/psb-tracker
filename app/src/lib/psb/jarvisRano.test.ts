@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import { jeMenovany, klientInfo, naTelefon, ranoZadanie, zvyknutyCas } from "./jarvisRano";
+import { ZAPISUJ_PRAVIDLA, jeMenovany, klientInfo, naTelefon, ranoZadanie, zvyknutyCas } from "./jarvisRano";
 import { wavBase64 } from "./nahravanie";
 
 describe("zápis bez kliku", () => {
@@ -39,6 +39,22 @@ describe("ranná správa", () => {
   it("prázdny deň nespadne", () => {
     const t = ranoZadanie({ den: "2026-12-13", treningy: [], zajtra: [], register: [], uvolnene: [], zvykne: [], pauzy: [], dennik: [], maily: "", pocetMailov: 0, vcera: "", tema: "x" });
     expect(t).toContain("nedeľa 13. 12. 2026");
+  });
+  it("nová správa v ten istý deň dostane predošlú verziu a stav kalendára", () => {
+    const zaklad = { den: "2026-12-17", treningy: [{ cas: "16:00", klient: "Branislav Široký", typ: "trening" }], zajtra: [], register: [], uvolnene: [], zvykne: [], pauzy: [], dennik: [], maily: "", pocetMailov: 0, vcera: "", tema: "x" };
+    const prva = ranoZadanie(zaklad);
+    expect(prva).toContain("Napíš rannú správu.");
+    expect(prva).not.toContain("DNEŠNÁ PREDOŠLÁ SPRÁVA");
+    const nova = ranoZadanie({ ...zaklad, dnesPredtym: "Jarvis: Štvrtok so siedmimi ľuďmi…\nJerry: aktualizuj to", kalendar: "Stiahnutý práve teraz (17. 12. 9:40)." });
+    expect(nova).toContain("DNEŠNÁ PREDOŠLÁ SPRÁVA A ROZHOVOR POD ŇOU");
+    expect(nova).toContain("Jerry: aktualizuj to");
+    expect(nova).toContain("Stiahnutý práve teraz");
+    expect(nova).toContain("NOVÚ rannú správu");
+    expect(nova).not.toContain("Napíš rannú správu.");
+  });
+  it("Jarvis v chate pozná prosbu o novú rannú správu", () => {
+    expect(ZAPISUJ_PRAVIDLA).toContain('{"type":"rano-znova"');
+    expect(ZAPISUJ_PRAVIDLA).toContain("kalendár sa zmenil");
   });
 });
 
