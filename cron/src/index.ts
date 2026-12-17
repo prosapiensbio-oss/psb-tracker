@@ -96,6 +96,15 @@ const automatickeBalicky = (env: Env) =>
     }),
   );
 
+/** Jarvis porovná dnešok a zajtrajšok so svojou poslednou správou (`/api/jarvis-zmena`). */
+const jarvisZmena = (env: Env) =>
+  env.KOKPIT.fetch(
+    new Request("https://kokpit.prosapiensbio.workers.dev/api/jarvis-zmena", {
+      method: "POST",
+      headers: { "x-cron-token": env.KAL_CRON_TOKEN, "content-type": "application/json" },
+    }),
+  );
+
 const zavolaj = (env: Env, cesta = "/api/kalendar?cron=1") =>
   env.KOKPIT.fetch(
     // Adresa musí byť SKUTOČNÁ, hoci požiadavka ide prepojením a von nikdy
@@ -371,7 +380,16 @@ export default {
     // minúte sú presne to, čo 29. 8. 2026 zhodilo workera. Dobeh tam preto ide
     // v dvoch voľných oknách — 3:15 a 5:00 — namiesto xx:30.
     if (event.cron === "30 0-2,6-23 * * *" || event.cron === "15 3 * * *" || event.cron === "0 5 * * *") {
-      ctx.waitUntil(ohlas(env, "kalendar", zavolaj(env, "/api/kalendar?cron=1&dobeh=1")));
+      // Jarvis sa ozve pri zmene dneška/zajtrajška (17. 12. 2026, návrh A).
+      // Jerryho kalendár sa bežne sťahuje každých 6 h (7, 13, 19 h Prahy);
+      // o 10:30 a 16:30 sa stiahne navyše, aby zmena nečakala pol dňa.
+      // Až PO sťahovaní, v tom istom behu — inak by sa porovnávalo so starým.
+      const hodinaUtc = new Date(event.scheduledTime).getUTCHours();
+      const navyse = event.cron === "30 0-2,6-23 * * *" && (hodinaUtc === 9 || hodinaUtc === 15);
+      ctx.waitUntil((async () => {
+        await ohlas(env, "kalendar", zavolaj(env, navyse ? "/api/kalendar?cron=1&trener=Jerry" : "/api/kalendar?cron=1&dobeh=1"));
+        if (event.cron === "30 0-2,6-23 * * *") await ohlas(env, "jarvis-zmena", jarvisZmena(env));
+      })());
       return;
     }
     if (event.cron === "35 4 * * *") {  // 06:35 v lete, 05:35 v zime — po rannej dávke

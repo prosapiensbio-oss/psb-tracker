@@ -969,7 +969,7 @@ export function buildAiContext(
      * strácali spolu s položkou (SMS má okno 21 dní, dôvod odchodu 90) a
      * Jarvis o nich po mesiaci nevedel — hoci sedeli v databáze.
      */
-    pamatOdpovedi: odpovedeZRegistra(data.anomalyAck || {}),
+    pamatOdpovedi: odpovedeZRegistra(data.anomalyAck || {}, 80, dnesPraha()),
     // ── Čím klienti platia ────────────────────────────────────────────────
     // Tri cesty s rôznou réžiou: účet, hotovosť, bitcoin. Bitcoin je pätina
     // tržieb a bez tohto rozdelenia by Jarvis na otázku „koľko chodí v BTC“

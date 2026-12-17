@@ -25,7 +25,16 @@ export type PodkladyRana = {
   den: string;
   treningy: { cas: string; klient: string; typ: string }[];
   zajtra: { cas: string; klient: string }[];
-  register: { nadpis: string; detail: string }[];
+  /** `kluc`/`klient`/`otlacok` sú pre pamäť spomenutých (`jarvisProaktivny.ts`), modelu nejdú. */
+  register: { nadpis: string; detail: string; kluc?: string; klient?: string; otlacok?: string }[];
+  /**
+   * Veci spomenuté už v dvoch skorších ranných správach bez zmeny (Jerry,
+   * 17. 12. 2026, návrh B). Model ich nerozpisuje; riadok „Stále čaká“
+   * s tlačidlami pripíše appka sama (`riadokStaleCaka`).
+   */
+  staleCaka?: { kluc: string; klient: string; nadpis: string }[];
+  /** Odtlačok každej položky registra podľa kľúča (aj tých zo „Stále čaká“). */
+  otlacky?: Record<string, string>;
   /** Termíny, ktoré v najbližších dňoch niekto zrušil a nikto ich nevzal. */
   uvolnene: { kedy: string; po: string }[];
   /** Kedy zvyčajne chodí ten, kto nemá termín. */
@@ -130,6 +139,7 @@ export function ranoZadanie(p: PodkladyRana): string {
     zoznam("DNEŠNÉ TRÉNINGY", p.treningy.map((t) => `${t.cas} ${t.klient}${t.typ === "uvodny" ? " (úvodný tréning)" : ""}`), "žiadne"),
     zoznam("ZAJTRA", p.zajtra.map((t) => `${t.cas} ${t.klient}`), "žiadne"),
     zoznam("ČO HLÁSI KOKPIT (od najdôležitejšieho)", p.register.map((r) => `${r.nadpis} — ${r.detail}`)),
+    ...(p.staleCaka?.length ? [zoznam("STÁLE ČAKÁ — už si to spomínal dvakrát a nič sa nezmenilo. NEROZPISUJ to a nespomínaj; appka pod správu sama pripíše jeden riadok s tlačidlami", p.staleCaka.map((x) => x.nadpis))] : []),
     zoznam("UVOĽNENÉ TERMÍNY (niekto ich zrušil a sú voľné)", p.uvolnene.map((u) => `${denSlovom(u.kedy)} ${u.kedy.slice(11, 16)} po klientovi ${u.po}`)),
     zoznam("KEDY ZVYKNE CHODIŤ, KTO NEMÁ TERMÍN", p.zvykne.map((z) => `${z.klient}: ${z.kedy}`)),
     zoznam("PAUZY (dohodnuté, neriešiť)", p.pauzy.map((x) => `${x.klient}${x.do ? ` do ${x.do}` : ""}`)),
@@ -221,6 +231,8 @@ export const ZAPISUJ_PRAVIDLA = `SI ASISTENT, KTORÝ SI PAMÄTÁ. Keď ti Jerry 
 - „X je zrušený“, „X zrušil“, „X nepríde“ BEZ DŇA: deň nehádaj z toho, čo si práve písal. Najprv pozri kalendar.zmeny (druh zrusene) a kalendár. Termín, ktorý z kalendára zmizol (dnešný alebo najbližší), je ten, o ktorom hovorí — aj keď je pri ňom poznámka „presunuli sme“: zmiznutý je stále, len má náhradu inde. Termín, ktorý v kalendári STÁLE JE, za zrušený nevyhlasuj. Do poznámky napíš konkrétny deň a hodinu („tréning 17. 12. o 16:00 zrušený“). Keď z kalendára nezmizlo nič, alebo pasujú dva termíny, nezapisuj a spýtaj sa jednou krátkou otázkou, ktorý. (Jerry, 17. 12. 2026: „Martinek je zrušený“ znamenalo dnešok o 16:00, ktorý zmizol z kalendára, nie nedeľu, o ktorej písala ranná správa.)
 - Odpovedz najviac dvomi krátkymi vetami: čo si si zapísal a čo z toho plynie (napríklad komu ponúknuť uvoľnený termín). Keď z toho neplynie nič, stačí jedna.
 Keď si pri maile vyberie alebo povie, čo odpísať, priprav mu ho blokom mail-odpoved. Mail odíde až jeho kliknutím.
+
+ODLOŽENIE VECI. Keď Jerry o veci z notifikácií (naCoSaPozriet) povie, že ju teraz nerieši a dokedy („Martinka mi pripomeň po sviatkoch“, „reklamu až po novom roku“, „to nechaj do januára“), daj blok odloz-anomaliu s presným key z naCoSaPozriet a dňom, keď sa má vrátiť. Keď to je o klientovi a jeho neprítomnosti, platí klient-info vyššie.
 
 NOVÁ RANNÁ SPRÁVA. Keď Jerry chce rannú správu znova alebo aktualizovanú („sprav nový report“, „kalendár sa zmenil, pošli rannú správu znova“, „aktualizuj ranný prehľad“, „ranný súhrn“, „nový súhrn dňa“, aj holé „aktualizuj to“ pod rannou správou), NESKLADAJ ju sám z <data> a nepýtaj sa, čo myslí. Kalendár v <data> môže byť hodiny starý. Napíš jednu krátku vetu („Sťahujem kalendár a píšem novú rannú správu.“) a tento blok:
 \`\`\`psb-action

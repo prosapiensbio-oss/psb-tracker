@@ -250,6 +250,9 @@ export const AUDIT_SLOVNIK: Record<string, string> = {
   "vratenie-signalu": "Skrytý signál v Registri vrátený späť. payment_id = kľúč signálu",
   "zapis-zaveru": "Jarvis/tréner zapísal záver do pamäte. payment_id = téma, new = text záveru",
   "vyhodnotenie-zaveru": "Vyhodnotený záver (zabralo/nezabralo). payment_id = id záveru, new = stav, reason = výsledok",
+  "jarvis-rano-spomenul": "Ktoré položky registra padli v rannej správe Jarvisa (aby ich neopakoval). new = JSON {den, polozky:[{kluc, otlacok}]}",
+  "jarvis-dnes-snimka": "Tréningy dnes a zajtra pri poslednej správe Jarvisa; s ňou sa cez deň porovnáva kalendár. new = JSON {den, treningy}",
+  "jarvis-zmena-dna": "Jarvis sa sám ozval pri zmene dneška či zajtrajška v kalendári. old = model, new = JSON {den, zmena, spotreba}",
   "jarvis-spotreba": "Spotreba tokenov jednej otázky Jarvisa alebo rannej správy. old = model, new = JSON {kola, vstup, zapis, citanie, vystup, vyber}",
 
   // ── Marketing, reklamy, štatistiky ──

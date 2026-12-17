@@ -81,6 +81,7 @@ import { Route as ApiLeadWebRouteImport } from './routes/api/lead-web'
 import { Route as ApiKontrolaDatRouteImport } from './routes/api/kontrola-dat'
 import { Route as ApiKalendarMobilRouteImport } from './routes/api/kalendar-mobil'
 import { Route as ApiKalendarRouteImport } from './routes/api/kalendar'
+import { Route as ApiJarvisZmenaRouteImport } from './routes/api/jarvis-zmena'
 import { Route as ApiJarvisRanoRouteImport } from './routes/api/jarvis-rano'
 import { Route as ApiJarvisMemoryRouteImport } from './routes/api/jarvis-memory'
 import { Route as ApiJarvisKontextRouteImport } from './routes/api/jarvis-kontext'
@@ -477,6 +478,11 @@ const ApiKalendarRoute = ApiKalendarRouteImport.update({
   path: '/api/kalendar',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiJarvisZmenaRoute = ApiJarvisZmenaRouteImport.update({
+  id: '/api/jarvis-zmena',
+  path: '/api/jarvis-zmena',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiJarvisRanoRoute = ApiJarvisRanoRouteImport.update({
   id: '/api/jarvis-rano',
   path: '/api/jarvis-rano',
@@ -689,6 +695,7 @@ export interface FileRoutesByFullPath {
   '/api/jarvis-kontext': typeof ApiJarvisKontextRoute
   '/api/jarvis-memory': typeof ApiJarvisMemoryRoute
   '/api/jarvis-rano': typeof ApiJarvisRanoRoute
+  '/api/jarvis-zmena': typeof ApiJarvisZmenaRoute
   '/api/kalendar': typeof ApiKalendarRoute
   '/api/kalendar-mobil': typeof ApiKalendarMobilRoute
   '/api/kontrola-dat': typeof ApiKontrolaDatRoute
@@ -798,6 +805,7 @@ export interface FileRoutesByTo {
   '/api/jarvis-kontext': typeof ApiJarvisKontextRoute
   '/api/jarvis-memory': typeof ApiJarvisMemoryRoute
   '/api/jarvis-rano': typeof ApiJarvisRanoRoute
+  '/api/jarvis-zmena': typeof ApiJarvisZmenaRoute
   '/api/kalendar': typeof ApiKalendarRoute
   '/api/kalendar-mobil': typeof ApiKalendarMobilRoute
   '/api/kontrola-dat': typeof ApiKontrolaDatRoute
@@ -908,6 +916,7 @@ export interface FileRoutesById {
   '/api/jarvis-kontext': typeof ApiJarvisKontextRoute
   '/api/jarvis-memory': typeof ApiJarvisMemoryRoute
   '/api/jarvis-rano': typeof ApiJarvisRanoRoute
+  '/api/jarvis-zmena': typeof ApiJarvisZmenaRoute
   '/api/kalendar': typeof ApiKalendarRoute
   '/api/kalendar-mobil': typeof ApiKalendarMobilRoute
   '/api/kontrola-dat': typeof ApiKontrolaDatRoute
@@ -1019,6 +1028,7 @@ export interface FileRouteTypes {
     | '/api/jarvis-kontext'
     | '/api/jarvis-memory'
     | '/api/jarvis-rano'
+    | '/api/jarvis-zmena'
     | '/api/kalendar'
     | '/api/kalendar-mobil'
     | '/api/kontrola-dat'
@@ -1128,6 +1138,7 @@ export interface FileRouteTypes {
     | '/api/jarvis-kontext'
     | '/api/jarvis-memory'
     | '/api/jarvis-rano'
+    | '/api/jarvis-zmena'
     | '/api/kalendar'
     | '/api/kalendar-mobil'
     | '/api/kontrola-dat'
@@ -1237,6 +1248,7 @@ export interface FileRouteTypes {
     | '/api/jarvis-kontext'
     | '/api/jarvis-memory'
     | '/api/jarvis-rano'
+    | '/api/jarvis-zmena'
     | '/api/kalendar'
     | '/api/kalendar-mobil'
     | '/api/kontrola-dat'
@@ -1347,6 +1359,7 @@ export interface RootRouteChildren {
   ApiJarvisKontextRoute: typeof ApiJarvisKontextRoute
   ApiJarvisMemoryRoute: typeof ApiJarvisMemoryRoute
   ApiJarvisRanoRoute: typeof ApiJarvisRanoRoute
+  ApiJarvisZmenaRoute: typeof ApiJarvisZmenaRoute
   ApiKalendarRoute: typeof ApiKalendarRoute
   ApiKalendarMobilRoute: typeof ApiKalendarMobilRoute
   ApiKontrolaDatRoute: typeof ApiKontrolaDatRoute
@@ -1926,6 +1939,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiKalendarRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/jarvis-zmena': {
+      id: '/api/jarvis-zmena'
+      path: '/api/jarvis-zmena'
+      fullPath: '/api/jarvis-zmena'
+      preLoaderRoute: typeof ApiJarvisZmenaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/jarvis-rano': {
       id: '/api/jarvis-rano'
       path: '/api/jarvis-rano'
@@ -2221,6 +2241,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiJarvisKontextRoute: ApiJarvisKontextRoute,
   ApiJarvisMemoryRoute: ApiJarvisMemoryRoute,
   ApiJarvisRanoRoute: ApiJarvisRanoRoute,
+  ApiJarvisZmenaRoute: ApiJarvisZmenaRoute,
   ApiKalendarRoute: ApiKalendarRoute,
   ApiKalendarMobilRoute: ApiKalendarMobilRoute,
   ApiKontrolaDatRoute: ApiKontrolaDatRoute,

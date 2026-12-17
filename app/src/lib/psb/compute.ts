@@ -3024,7 +3024,7 @@ export function parujVysvetlenia(
   return { hotove, expirovane };
 }
 
-export type OdpovedRegistra = { key: string; datum: string; oCom: string; koho: string | null; odpoved: string };
+export type OdpovedRegistra = { key: string; datum: string; oCom: string; koho: string | null; odpoved: string; /** Jerry to odložil do tohto dňa — dovtedy to Jarvis sám nespomína. */ odlozeneDo?: string };
 
 /**
  * Čo si Jerry odpovedal na upozornenia — aj potom, čo upozornenie zmizlo.
@@ -3048,6 +3048,12 @@ export type OdpovedRegistra = { key: string; datum: string; oCom: string; koho: 
 export function odpovedeZRegistra(
   ack: Record<string, { note?: string; ackedAt?: string } | undefined>,
   limit = 80,
+  /**
+   * S dňom sa do pamäti dostanú aj ODLOŽENÉ veci, ktorých dátum ešte neprišiel
+   * (Jerry, 17. 12. 2026: reklamu odložil „až po novom roku“ a veľký chat ju
+   * o dva dni spomenul znova — odloženie v pamäti nebolo vôbec).
+   */
+  dnes = "",
 ): OdpovedRegistra[] {
   const PRAZDNE = /^(skryté|skryte|nehlásiť|nehlasit|nehlásiť tento druh|odložené z karty|vybavené|ok)$/i;
   const out: OdpovedRegistra[] = [];
@@ -3061,6 +3067,12 @@ export function odpovedeZRegistra(
     // nástroja, nie odpoveď na otázku o firme.
     if (!v || key.startsWith("mute|") || key.startsWith("kalvysv|") || key.startsWith("hlasenie|") || key.startsWith("project|")) continue;
     const raw = (v.note || "").trim();
+    const odl = /^odlozene\|(\d{4}-\d{2}-\d{2})\|(.*)$/s.exec(raw);
+    if (odl && dnes && odl[1] >= dnes) {
+      const diely = key.split("|");
+      out.push({ key, datum: (v.ackedAt || "").slice(0, 10), oCom: DRUH_KLUCA[diely[0]] || diely[0], koho: null, odpoved: odl[2].trim() || "odložené", odlozeneDo: odl[1] });
+      continue;
+    }
     if (!raw || PRAZDNE.test(raw) || raw.startsWith("odlozene|")) continue;
     // „odpoveď: " je predpona, ktorú pridáva okienko na Kokpite — v pamäti je
     // to šum, veta sa tým nemení.

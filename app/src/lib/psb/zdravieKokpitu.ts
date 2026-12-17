@@ -68,6 +68,7 @@ export const MENA_AUTOMATOV: Record<string, string> = {
   "strazca-vyberu": "Strážca výberov (Peniaze manažér)",
   "kontrola-dat": "Nočná kontrola dát (mená v kalendári a v banke)",
   "google-stah": "GA4 a Search Console",
+  "jarvis-zmena": "Jarvis — zmena dňa v kalendári",
 };
 
 /** Všetky automaty, ktoré majú bežať — aby bolo vidieť aj TIE, ktoré mlčia. */
