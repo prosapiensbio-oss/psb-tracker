@@ -5,6 +5,7 @@ import { fmtCZK, monthKey, monthLabel } from "../../lib/psb/format";
 import { KANALY, MKT_MESACNE, marketingVerzia } from "../../lib/psb/marketing";
 import { OBDOBIA_MESACNE, mesiaceVOkne } from "../../lib/psb/obdobia";
 import { reklamaSuhrn, zReklamy } from "../../lib/psb/reklama";
+import { REKLAMA_NA_DOPYT_OD } from "../../lib/psb/cenaDopytu";
 import { coStym, holdRate, hookRate, medianHooku, pasmoCtr, pasmoFrekvencie, pasmoHook, type ReklamaRiadok } from "../../lib/psb/reklamaMetriky";
 import { C, mix, S } from "../../lib/psb/theme";
 import type { PSBData } from "../../lib/psb/types";
@@ -92,6 +93,9 @@ export function Reklama({ data, clients }: { data: PSBData; clients: Record<stri
         .filter((p) => p.client === meno && okno.has(monthKey(p.date)))
         .reduce((a, p) => a + p.amount, 0),
       novychSpolu,
+      // Cena za dopyt len od septembra 2026 — tá istá definícia ako Prehľad
+      // (cenaDopytu.ts). Staršie boosty o dopyt nežiadali.
+      cenaDopytuOd: REKLAMA_NA_DOPYT_OD,
     });
     // marketingVerzia(): MKT_MESACNE plní import mimo Reactu.
   }, [data, clients, kanaly, kampane, obdobie, marketingVerzia()]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -122,8 +126,8 @@ export function Reklama({ data, clients }: { data: PSBData; clients: Record<stri
       riadky: v.platena.kto.dopyty.map((x) => ({ meno: x.meno || "(bez mena)", vpravo: `${fmtDen(x.datum)}${x.klient ? " · stal sa klientom" : ""}` })),
     },
     cenadopyt: {
-      nadpis: `Cena za dopyt = ${fmtCZK(v.spend)} (výdavok, zoznam „Minuté“) ÷ ${Sk.dopyty(v.platena.dopytov)} z reklamy`,
-      riadky: v.platena.kto.dopyty.map((x) => ({ meno: x.meno || "(bez mena)", vpravo: `${fmtDen(x.datum)}${x.klient ? " · stal sa klientom" : ""}` })),
+      nadpis: `Cena za dopyt = ${fmtCZK(v.platena.spendNaDopyt)} (výdavok od 9/2026, bez starších boostov) ÷ ${Sk.dopyty(v.platena.dopytovNaDopyt)} z reklamy`,
+      riadky: v.platena.kto.dopyty.filter((x) => monthKey(x.datum) >= REKLAMA_NA_DOPYT_OD).map((x) => ({ meno: x.meno || "(bez mena)", vpravo: `${fmtDen(x.datum)}${x.klient ? " · stal sa klientom" : ""}` })),
     },
     klienti: {
       nadpis: `Z reklamných dopytov klientmi (jeKlient: prišiel znova alebo zaplatil nad úvodný) — ${v.platena.klientov} z ${v.platena.dopytov}`,
@@ -202,7 +206,7 @@ export function Reklama({ data, clients }: { data: PSBData; clients: Record<stri
                 dopyt". Vrchný pás ju má, ale počíta ju len z PLNÝCH mesiacov, takže
                 dopyt z 20. 9. do nej ešte nespadol a svietila pomlčka. Tu je z toho
                 istého okna ako ostatné čísla karty, takže sedí s „Dopytov z reklamy". */}
-            {stat("cenadopyt", cislo(v.platena.cenaZaDopyt), "Cena za dopyt", v.platena.dopytov ? C.text : C.textDim, "Výdavok za zvolené obdobie ÷ dopyty z reklamy v tom istom období. Je to prvý medzikrok pred cenou za klienta: dopyt ešte nie je klient. Strop, s ktorým počíta plán kampane, je 2 200 Kč.")}
+            {stat("cenadopyt", cislo(v.platena.cenaZaDopyt), "Cena za dopyt od 9/2026", v.platena.dopytovNaDopyt ? C.text : C.textDim, "Výdavok ÷ dopyty z reklamy, obe len od septembra 2026 (v rámci zvoleného obdobia) — staršie boosty o dopyt nežiadali, tak do ceny nepatria. Rovnaké číslo ako v Prehľade. Je to prvý medzikrok pred cenou za klienta: dopyt ešte nie je klient. Strop, s ktorým počíta plán kampane, je 2 200 Kč.")}
             {stat("klienti", String(v.platena.klientov), "Z nich klientov", C.accentLight, "Klient = prišiel znova alebo zaplatil nad rámec úvodného. Úvodný tréning je platený, takže „má platbu” by splnil každý, kto naň prišiel.")}
             {stat("cena", cislo(v.platena.cenaZaKlienta), "Cena za klienta", v.platena.klientov ? C.text : C.textDim, "TOTO je číslo na rozhodnutie o rozpočte: výdavok ÷ klienti, ktorí prišli z reklamy. Strop je 2 200 Kč (hodnota klienta u Terezky).")}
             {stat("navratnost", v.platena.navratnost == null ? "—" : `${(v.platena.navratnost * 100).toFixed(0)} %`, "Návratnosť", v.platena.navratnost && v.platena.navratnost >= 1 ? C.green : C.textMuted, "Tržba od klientov z reklamy ÷ výdavok. Sto percent znamená, že sa reklama zaplatila.")}

@@ -54,6 +54,16 @@ export type ReklamaVstup = {
   trzbaKlienta: (meno: string) => number;
   /** Počet VŠETKÝCH nových klientov v okne (pre zmiešanú cenu). */
   novychSpolu: number;
+  /**
+   * Od ktorého mesiaca („YYYY-MM") sa počíta cena za dopyt — výdavok AJ dopyty.
+   *
+   * 17. 12. 2026: karta „Čo priniesla reklama" ukazovala pri okne 12 mesiacov
+   * 11 993 Kč (35 979 Kč ÷ 3 dopyty), Prehľad nad ňou 5 439 Kč. Čitateľ
+   * obsahoval boosty z februára až júla, keď reklama o dopyt ešte nežiadala
+   * a dopyt z nej neexistoval. Karta preto podáva `REKLAMA_NA_DOPYT_OD`
+   * (cenaDopytu.ts) — jedna definícia s Prehľadom. Bez neho celé okno.
+   */
+  cenaDopytuOd?: string;
 };
 
 export type ReklamaSuhrn = {
@@ -65,6 +75,10 @@ export type ReklamaSuhrn = {
     klientov: number;
     trzba: number;
     cenaZaDopyt: number | null;
+    /** Čitateľ ceny za dopyt — výdavok v okne od `cenaDopytuOd`. */
+    spendNaDopyt: number;
+    /** Menovateľ ceny za dopyt — dopyty v okne od `cenaDopytuOd`. */
+    dopytovNaDopyt: number;
     cenaZaKlienta: number | null;
     /** Tržba ÷ výdavok. `null`, keď sa neminulo nič. */
     navratnost: number | null;
@@ -195,6 +209,13 @@ export function reklamaSuhrn(v: ReklamaVstup): ReklamaSuhrn {
 
   const podiel = (a: number, b: number) => (b > 0 ? a / b : null);
 
+  // Cena za dopyt: výdavok aj dopyty z toho istého obdobia (`cenaDopytuOd`).
+  const odDopytu = v.cenaDopytuOd || "";
+  const spendNaDopyt = [...spendPoMes.entries()]
+    .filter(([m]) => m >= odDopytu)
+    .reduce((a, [, x]) => a + x, 0);
+  const dopytovNaDopyt = ktoDopyty.filter((d) => monthKey(d.datum) >= odDopytu).length;
+
   // ── Dorazilo na stránku ────────────────────────────────────────────────
   //
   // 21. 9. 2026: Meta hlásila 715 klikov na odkaz, ale len 285 načítaní
@@ -300,7 +321,8 @@ export function reklamaSuhrn(v: ReklamaVstup): ReklamaSuhrn {
     zdrojVydavku,
     platena: {
       dopytov, klientov, trzba,
-      cenaZaDopyt: podiel(spend, dopytov),
+      cenaZaDopyt: podiel(spendNaDopyt, dopytovNaDopyt),
+      spendNaDopyt, dopytovNaDopyt,
       cenaZaKlienta: podiel(spend, klientov),
       navratnost: podiel(trzba, spend),
       kto: { dopyty: ktoDopyty, klienti: ktoKlienti },
