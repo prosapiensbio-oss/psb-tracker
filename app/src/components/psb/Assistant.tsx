@@ -754,7 +754,9 @@ export function useAssistantChat(
     setStav("");
     if (res.ok) {
       const { text, actions: acts } = parseActions(res.reply);
-      setLast({ role: "assistant", text: text || "…", actions: acts.length ? acts : undefined });
+      // Pri novej rannej správe model občas pošle len blok — prázdna bublina „…“ by vyzerala ako chyba.
+      const vypln = acts.some((a) => a.type === "rano-znova") ? "Sťahujem kalendár a píšem novú rannú správu." : "…";
+      setLast({ role: "assistant", text: text || vypln, actions: acts.length ? acts : undefined });
       // Čo človek sám povedal o klientovi, zapíše sa hneď. Keď to meno v jeho
       // vete nepadlo (omyl, alebo to Jarvis vyčítal inde), ostane tlačidlo.
       // „Sprav nový ranný report“ — Jerry to práve povedal, tak sa nepýta druhýkrát klikom.
