@@ -139,7 +139,7 @@ export function ranoZadanie(p: PodkladyRana): string {
     zoznam("DNEŠNÉ TRÉNINGY", p.treningy.map((t) => `${t.cas} ${t.klient}${t.typ === "uvodny" ? " (úvodný tréning)" : ""}`), "žiadne"),
     zoznam("ZAJTRA", p.zajtra.map((t) => `${t.cas} ${t.klient}`), "žiadne"),
     zoznam("ČO HLÁSI KOKPIT (od najdôležitejšieho)", p.register.map((r) => `${r.nadpis} — ${r.detail}`)),
-    ...(p.staleCaka?.length ? [zoznam("STÁLE ČAKÁ — už si to spomínal dvakrát a nič sa nezmenilo. NEROZPISUJ to a nespomínaj; appka pod správu sama pripíše jeden riadok s tlačidlami", p.staleCaka.map((x) => x.nadpis))] : []),
+    ...(p.staleCaka?.length ? [zoznam(`STÁLE ČAKÁ — už si to spomínal dvakrát a nič sa nezmenilo. NEROZPISUJ to a nespomínaj; appka pod správu sama pripíše jeden riadok s tlačidlami. O týchto klientoch v správe NEPÍŠ VÔBEC, ani otázku, ani z denníka či predošlej správy: ${[...new Set(p.staleCaka.map((x) => x.klient).filter(Boolean))].join(", ")}`, p.staleCaka.map((x) => x.nadpis))] : []),
     zoznam("UVOĽNENÉ TERMÍNY (niekto ich zrušil a sú voľné)", p.uvolnene.map((u) => `${denSlovom(u.kedy)} ${u.kedy.slice(11, 16)} po klientovi ${u.po}`)),
     zoznam("KEDY ZVYKNE CHODIŤ, KTO NEMÁ TERMÍN", p.zvykne.map((z) => `${z.klient}: ${z.kedy}`)),
     zoznam("PAUZY (dohodnuté, neriešiť)", p.pauzy.map((x) => `${x.klient}${x.do ? ` do ${x.do}` : ""}`)),

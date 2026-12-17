@@ -107,7 +107,9 @@ export async function podkladyRana(DB: D1Database, r: Rano, trener: string, tela
       .filter((z) => volne(z.kedy) && !videne.has(z.kedy) && !!videne.add(z.kedy)),
     zvykne: spomenuti.map((c) => ({ klient: c.name, kedy: zvyknutyCas(treningy.filter((u) => u.klient === c.name && u.zaciatok.slice(0, 10) < den).map((u) => u.zaciatok)) })).filter((x) => x.kedy),
     pauzy: klienti.filter((c) => c.status === "Pauza").map((c) => ({ klient: c.name, do: c.pauseUntil || "" })),
-    dennik: (dn.results as unknown as { client_name: string; note: string; created_at: string }[]).map((x) => ({ kedy: x.created_at, klient: x.client_name, zapis: x.note.slice(0, 300) })),
+    // Kto je v „Stále čaká“, nemá ísť do správy druhou cestou (Jerry, 17. 12. 2026:
+    // Matl stál v „Stále čaká“ a model sa naňho pýtal ešte raz zo zápisu v denníku).
+    dennik: (dn.results as unknown as { client_name: string; note: string; created_at: string }[]).filter((x) => !vStaleCaka.has(x.client_name)).map((x) => ({ kedy: x.created_at, klient: x.client_name, zapis: x.note.slice(0, 300) })),
     maily, pocetMailov: ids.length, fakturyPisucich, gmail, vcera,
     tema: r.tema.tema,
   };

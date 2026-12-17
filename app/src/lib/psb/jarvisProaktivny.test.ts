@@ -58,6 +58,8 @@ describe("B: neopakuje to isté", () => {
       staleCaka: [{ kluc: "k", klient: "Robin Martinek", nadpis: "Robin Martinek — hodnotiaci rozhovor" }],
     };
     expect(ranoZadanie(p)).toContain("STÁLE ČAKÁ — už si to spomínal dvakrát");
+    // Matl 17. 12.: v „Stále čaká“ aj ako otázka z denníka — meno musí byť v zákaze.
+    expect(ranoZadanie(p)).toContain("NEPÍŠ VÔBEC, ani otázku, ani z denníka či predošlej správy: Robin Martinek");
   });
 });
 
