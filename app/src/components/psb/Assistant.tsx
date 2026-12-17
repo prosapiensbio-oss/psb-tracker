@@ -16,7 +16,7 @@ import { MailNavrh } from "./MailNavrh";
 import { FakturaNavrhKarta } from "./FakturaNavrhKarta";
 import { fakturaNavrhZBloku, type FakturaNavrh } from "../../lib/psb/fakturaNavrh";
 import { HlasTlacidlo } from "./HlasTlacidlo";
-import { JARVIS_RANO_NAOSTRO, RANO, jeMenovany, klientInfo } from "../../lib/psb/jarvisRano";
+import { JARVIS_RANO_NAOSTRO, RANO, bezVymyslenehoPotvrdenia, jeMenovany, klientInfo } from "../../lib/psb/jarvisRano";
 import type { Actions } from "./App";
 import { nastavPnlBunku, pnlOverridesNaUlozenie } from "../../lib/psb/vzas";
 import { ZABER_MAPA } from "../../lib/psb/zabery";
@@ -753,7 +753,12 @@ export function useAssistantChat(
     setBusy(false);
     setStav("");
     if (res.ok) {
-      const { text, actions: acts } = parseActions(res.reply);
+      const { text: surovy, actions: acts } = parseActions(res.reply);
+      // „[appka] Zapísané…“ smie písať len appka (17. 12. 2026: Jarvis si ho vymyslel bez bloku).
+      const { text: bezVymysleneho, vymyslene } = bezVymyslenehoPotvrdenia(surovy);
+      const text = vymyslene && !acts.some((a) => a.type === "klient-info")
+        ? `${bezVymysleneho}\n\n⚠ Jarvis napísal, že je to zapísané, ale zápis neposlal — v Kokpite sa nič nezapísalo. Napíš mu to ešte raz.`
+        : bezVymysleneho;
       // Pri novej rannej správe model občas pošle len blok — prázdna bublina „…“ by vyzerala ako chyba.
       const vypln = acts.some((a) => a.type === "rano-znova") ? "Sťahujem kalendár a píšem novú rannú správu." : "…";
       setLast({ role: "assistant", text: text || vypln, actions: acts.length ? acts : undefined });

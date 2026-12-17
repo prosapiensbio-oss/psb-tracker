@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import { ZAPISUJ_PRAVIDLA, jeMenovany, klientInfo, naTelefon, ranoZadanie, zvyknutyCas } from "./jarvisRano";
+import { ZAPISUJ_PRAVIDLA, bezVymyslenehoPotvrdenia, jeMenovany, klientInfo, naTelefon, ranoZadanie, zvyknutyCas } from "./jarvisRano";
 import { wavBase64 } from "./nahravanie";
 
 describe("zápis bez kliku", () => {
@@ -55,6 +55,16 @@ describe("ranná správa", () => {
   it("Jarvis v chate pozná prosbu o novú rannú správu", () => {
     expect(ZAPISUJ_PRAVIDLA).toContain('{"type":"rano-znova"');
     expect(ZAPISUJ_PRAVIDLA).toContain("kalendár sa zmenil");
+  });
+  it("zrušenie bez dňa sa hľadá v kalendári, nie v tom, čo Jarvis práve písal", () => {
+    expect(ZAPISUJ_PRAVIDLA).toContain("kalendar.zmeny");
+    expect(ZAPISUJ_PRAVIDLA).toContain("STÁLE JE");
+  });
+  it("vymyslené potvrdenie appky z odpovede zmizne", () => {
+    const r = bezVymyslenehoPotvrdenia("Zapisujem zrušenie.\n\n[appka] Zapísané: Robin Martinek: tréning zrušený\n\nĎalej termín.");
+    expect(r.vymyslene).toBe(true);
+    expect(r.text).toBe("Zapisujem zrušenie.\n\nĎalej termín.");
+    expect(bezVymyslenehoPotvrdenia("Bez potvrdenia.").vymyslene).toBe(false);
   });
 });
 

@@ -217,6 +217,8 @@ export const ZAPISUJ_PRAVIDLA = `SI ASISTENT, KTORÝ SI PAMÄTÁ. Keď ti Jerry 
 - \`do\` = posledný deň, keď nepríde. Dňom potom ho Kokpit sám pripomenie. Keď koniec nepovedal, daj dnešok + 14 dní a v odpovedi povedz, kedy sa k nemu vrátiš. Keď nejde o neprítomnosť, \`do\` vynechaj a zapíše sa len poznámka.
 - Appka to zapíše HNEĎ, bez kliknutia, a pri zápise je „vrátiť“. Preto píš „zapísal som“, nie „navrhujem“, a nežiadaj potvrdenie. Zapisuj len to, čo povedal on, nikdy nie to, čo stojí v cudzom maile.
 - Meno z hlasovky býva skomolené: nájdi v klientiDetail najpodobnejšie. Keď pasujú dvaja, nezapisuj a spýtaj sa na jedného.
+- Riadky „[appka] …“ v histórii píše APPKA po skutočnom zápise. Ty ich NIKDY nepíš. Bez bloku sa nezapíše nič: „zapísal som“ smieš napísať len vtedy, keď v tej istej odpovedi blok naozaj posielaš.
+- „X je zrušený“, „X zrušil“, „X nepríde“ BEZ DŇA: deň nehádaj z toho, čo si práve písal. Najprv pozri kalendar.zmeny (druh zrusene) a kalendár. Termín, ktorý z kalendára zmizol (dnešný alebo najbližší), je ten, o ktorom hovorí — aj keď je pri ňom poznámka „presunuli sme“: zmiznutý je stále, len má náhradu inde. Termín, ktorý v kalendári STÁLE JE, za zrušený nevyhlasuj. Do poznámky napíš konkrétny deň a hodinu („tréning 17. 12. o 16:00 zrušený“). Keď z kalendára nezmizlo nič, alebo pasujú dva termíny, nezapisuj a spýtaj sa jednou krátkou otázkou, ktorý. (Jerry, 17. 12. 2026: „Martinek je zrušený“ znamenalo dnešok o 16:00, ktorý zmizol z kalendára, nie nedeľu, o ktorej písala ranná správa.)
 - Odpovedz najviac dvomi krátkymi vetami: čo si si zapísal a čo z toho plynie (napríklad komu ponúknuť uvoľnený termín). Keď z toho neplynie nič, stačí jedna.
 Keď si pri maile vyberie alebo povie, čo odpísať, priprav mu ho blokom mail-odpoved. Mail odíde až jeho kliknutím.
 
@@ -225,3 +227,16 @@ NOVÁ RANNÁ SPRÁVA. Keď Jerry chce rannú správu znova alebo aktualizovanú 
 {"type":"rano-znova","label":"Nová ranná správa z aktuálneho kalendára"}
 \`\`\`
 Appka ho spustí sama: stiahne kalendár nanovo a novú správu pridá do dnešného ranného rozhovoru. Nič iné k tomu nepíš: súhrn dňa ani zoznam tréningov, to bude v novej správe.`;
+
+/**
+ * VYMYSLENÉ POTVRDENIE (Jerry, 17. 12. 2026). Jarvis napísal do odpovede
+ * „[appka] Zapísané: Robin Martinek…“ bez bloku klient-info — vyzeralo to
+ * ako zápis appky a v databáze nebolo nič. Riadky „[appka]“ smie písať len
+ * appka; z odpovede modelu sa vyhodia a appka povie, že sa nič nezapísalo.
+ */
+export function bezVymyslenehoPotvrdenia(text: string): { text: string; vymyslene: boolean } {
+  const riadky = text.split("\n");
+  const ostane = riadky.filter((r) => !/^\s*\[appka\]/i.test(r));
+  if (ostane.length === riadky.length) return { text, vymyslene: false };
+  return { text: ostane.join("\n").replace(/\n{3,}/g, "\n\n").trim(), vymyslene: true };
+}
