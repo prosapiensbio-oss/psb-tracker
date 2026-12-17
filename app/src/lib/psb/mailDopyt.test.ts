@@ -353,3 +353,24 @@ describe("podvod v mene Mety", () => {
     expect(podvodMeta("Metoděj Král <metodej@seznam.cz>", "Dotaz")).toBeNull();
   });
 });
+
+describe("predajcovia, ktorí prešli ako dopyt (17. 12. 2026)", () => {
+  const v = (od: string, predmet: string, text: string) => ({ uid: "1", od, komu: "info@prosapiens.cz", predmet, datum: "2026-12-14T18:57:30Z", text });
+  it("BookSPORT — rezervačný systém, hoci píše „rezervace“ a „hodinu“", () => {
+    const r = naDopyt(v("Helpprofisw <helpprofisw@gmail.com>", "BookSPORT – online rezervace pro Vaše sportoviště",
+      "Rezervace sportovišť na jméno a hodinu. Potvrzení e-mailem i SMS. Zabudujeme ji do Vašeho webu. Dobrý den, info@prosapiens.cz, Vaše sportoviště obsazené."), ["info@prosapiens.cz"]);
+    expect("preskocene" in r).toBe(true);
+  });
+  it("pozdrav adrese schránky je hromadná pošta", () => {
+    const r = naDopyt(v("X <x@gmail.com>", "Nabídka", "Dobrý den, info@prosapiens.cz, máte zájem o trénink pro vaše lidi?"), ["info@prosapiens.cz"]);
+    expect(r).toEqual({ preskocene: "hromadná pošta (pozdrav adrese schránky)" });
+  });
+  it("dodávateľ videí a profilov na Googlu", () => {
+    expect("preskocene" in naDopyt(v("Michael <golek@gmail.com>", "Krátké animované video", "Dobrý den, jmenuji se Michal a tvořím krátká animovaná videa, postavička mluví o vašich službách. Trénink pro lidi s bolestí."), [])).toBe(true);
+    expect("preskocene" in naDopyt(v("Adam <adam@getlocalmapsfix.com>", "váš profil na Googlu", "Jmenuju se Adam a nastavuju firmám profily na Googlu. Za hodinu práce."), [])).toBe(true);
+  });
+  it("skutočná klientka prejde ďalej", () => {
+    const r = naDopyt(v("Radka <radka@seznam.cz>", "uvodni trenink", "Dobrý den, ráda bych se k vám objednala na úvodní trénink. Bolí mě záda a zajímají mě vaše služby."), []);
+    expect("dopyt" in r).toBe(true);
+  });
+});

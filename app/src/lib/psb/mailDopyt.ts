@@ -81,7 +81,26 @@ const OBCHODNE = [
   "seo", "chatgpt", "gemini", "umělá inteligence", "umela inteligence", "analýza webu",
   "provize", "provizi", "investic", "kryptom", "e-shop na míru", "webové stránky na míru",
   "odhlásit odběr", "unsubscribe", "affiliate", "outsourc", "backlink", "pozice ve vyhledávání",
+  // 17. 12. 2026: „BookSPORT – online rezervace pro Vaše sportoviště“ prešlo
+  // ako dopyt cez „rezerv“ a „hodinu“ — predajca softvéru píše tie isté slová
+  // ako klient, len o NAŠICH zákazníkoch. Toto sú vety, ktoré klient nenapíše.
+  "zabudujeme", "nainstalujeme", "webový prostor", "webovy prostor",
+  "rezervační systém", "rezervacni system", "rezervačního systému", "rezervačný systém",
+  "představujeme", "predstavujeme", "naši aplikaci", "naše aplikace", "moderní aplikaci",
+  "vaše sportoviště", "vase sportoviste", "pro sportoviště", "vaší provozovn", "vaše provozovn",
+  "vašim zákazníkům", "vasim zakaznikum", "vašich zákazníků", "vasich zakazniku",
+  "zkušební verz", "zkusebni verz", "zdarma na zkoušku",
+  // Dodávateľ sa predstaví tým, čo robí PRE FIRMY (Golkovský: animované
+  // videá, 4. 12.; Kánský: profil na Googlu, 12. 12. — oba prešli ako dopyt).
+  "firmám", "firmam", "o vašich službách", "o vasich sluzbach", "profil na googlu",
+  "profily na googlu", "animovaná videa", "animovana videa", "animované video", "animovane video",
 ];
+
+/**
+ * Hromadná pošta oslovuje SCHRÁNKU: „Dobrý den, info@prosapiens.cz“. Človek,
+ * ktorý chce tréning, adresu do pozdravu nepíše — rozosielač ju tam dosadí.
+ */
+const POZDRAV_ADRESE = /dobr[ýy]\s+den,?\s*[\w.+-]+@[\w-]+\.[\w.]+/i;
 
 /**
  * Pošta, ktorá sa vydáva za Metu, Facebook či banku.
@@ -331,6 +350,7 @@ export function naDopyt(v: MailVstup, vlastne: string[] = [], ignoruj: string[] 
   const cely = `${v.predmet} ${v.text}`.toLowerCase();
   const obchod = OBCHODNE.find((o) => cely.includes(o));
   if (obchod) return { preskocene: `obchodná ponuka („${obchod}“)` };
+  if (POZDRAV_ADRESE.test(cely)) return { preskocene: "hromadná pošta (pozdrav adrese schránky)" };
   const podvod = PODVODNE.find((o) => cely.includes(o));
   if (podvod) return { preskocene: `vydáva sa za Metu alebo banku („${podvod}“)` };
   if (!DOPYT_SLOVA.some((d) => obsahujeSlovo(cely, d))) return { preskocene: "nevyzerá ako dopyt na tréning" };
