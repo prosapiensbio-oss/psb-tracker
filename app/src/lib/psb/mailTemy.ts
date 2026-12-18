@@ -13,6 +13,8 @@ export const NAZVY_DRUHOV: Record<string, string> = {
   mytus: "Mýtus",
   novinka: "Novinka, ponuka",
   otazka: "Otázka",
+  darcek: "Darček",
+  vanoce: "Vianoce (zasnežený vzhľad)",
 };
 
 export const ZASOBNIK_TEM: TemaMailu[] = [

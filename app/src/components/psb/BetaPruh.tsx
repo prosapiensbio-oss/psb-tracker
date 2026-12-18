@@ -20,6 +20,7 @@ const SKUSA_SA: { text: string; tab: string; sub: string }[] = [
   // Moja dochádzka je naostro od 14. 11. 2026 — nič sa neskúša.
   // Kalendár v profile klienta je naostro od 26. 11. 2026 — nič sa neskúša.
   // Faktúry návrh B (náhľad dokladu, firma pod menom, Jarvis z mailu) naostro od 13. 12. 2026.
+  // Vianočný vzhľad mailu (C) naostro od 18. 12. 2026.
 ];
 
 /**
