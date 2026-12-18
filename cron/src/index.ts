@@ -37,7 +37,7 @@ const rannePush = (env: Env, vynutit = false) =>
  * Dve akcie, nie jedna: `kampane` sú súhrny, `reklamy` jednotlivé kusy.
  * Obe appka aj tak potrebuje.
  */
-const metaReklamy = (env: Env, akcia: "kampane" | "reklamy" | "dozor") =>
+const metaReklamy = (env: Env, akcia: "kampane" | "reklamy" | "dozor" | "instagram") =>
   env.KOKPIT.fetch(
     new Request("https://kokpit.prosapiensbio.workers.dev/api/meta", {
       method: "POST",
@@ -455,7 +455,9 @@ export default {
         // `dozor` (10. 10. 2026): bežiace kampane, dni a problémy pre
         // notifikácie dozoru — pred rannou dávkou o 4:30, aby čísla v nej
         // boli z rána, nie zo včera.
-        for (const akcia of ["kampane", "reklamy", "dozor"] as const) {
+        // `instagram` (18. 12. 2026): ig_prispevky išla len tlačidlom a naposledy 13. 8. —
+        // Jarvis o novších príspevkoch nevedel nič.
+        for (const akcia of ["kampane", "reklamy", "dozor", "instagram"] as const) {
           try {
             await ohlas(env, `meta-${akcia}`, metaReklamy(env, akcia));
           } catch (e) {
