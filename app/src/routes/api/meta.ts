@@ -1291,6 +1291,29 @@ export const Route = createFileRoute("/api/meta")({
         }
 
         /**
+         * ZMAZANIE REKLAMY (18. 12. 2026) — Jerry: „zmaž A3 a A1, nechaj len A2."
+         *
+         * Dovtedy vedel Kokpit reklamu len zapnúť a vypnúť, takže omylom
+         * založená reklama v sade zostala navždy a Jerry ju musel chodiť mazať
+         * do Ads Managera. Meta na to má stav `DELETED` — reklama zmizne zo
+         * zoznamu, jej výsledky v štatistikách účtu ostávajú.
+         *
+         * Je to NEVRATNÉ, preto tri poistky: objekt musí patriť účtu
+         * ProSapiens, maže sa po JEDNEJ (žiadne hromadné „zmaž sadu") a do
+         * auditu ide meno, nie len ID. Jarvisovi sa táto akcia zámerne
+         * neponúka — mazanie nie je návrh na jeden klik.
+         */
+        if (akcia === "reklama-zmaz") {
+          const objektId = String(b.objektId || "").trim();
+          const o = await patriUctu(objektId, "account_id,name,effective_status");
+          if (!o.ok) return Response.json({ ok: false, error: o.error }, { status: 400 });
+          const r = await graphPost(objektId, { status: "DELETED" }, n.token);
+          if (!r.ok) return Response.json({ ok: false, error: `Meta reklamu nezmazala: ${r.chyba}` }, { status: 502 });
+          await audit(DB, { action: "reklama", predmet: `zmazana ${objektId}`, old: String(o.d.effective_status || ""), neu: `${o.d.name} → DELETED`, actor: (await currentUser(request)) || undefined });
+          return Response.json({ ok: true, veta: `Reklama „${o.d.name}“ je zmazaná.` });
+        }
+
+        /**
          * Nová reklama s novým textom do BEŽIACEJ sady — médium sa prevezme
          * z toho, čo v účte UŽ JE (Kokpit médiá z chatu nenahráva).
          *
