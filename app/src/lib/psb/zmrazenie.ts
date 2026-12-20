@@ -13,12 +13,19 @@
  * tréning po konci, `pokracovaniePredplatneho`). Mesačná platba sa podľa
  * čl. 4.6 nepozastavuje — tu sa nemení nič na peniazoch.
  */
-export type DovodZmrazenia = "zranenie" | "choroba" | "dovolenka";
+export type DovodZmrazenia = "zranenie" | "choroba" | "dovolenka" | "zatvorené štúdio";
 
 export const DOVODY_ZMRAZENIA: { id: DovodZmrazenia; nazov: string; maxDni: number }[] = [
   { id: "zranenie", nazov: "zranenie", maxDni: 56 },
   { id: "choroba", nazov: "choroba", maxDni: 56 },
   { id: "dovolenka", nazov: "dovolenka (raz za spoluprácu, najviac 7 dní)", maxDni: 7 },
+  /**
+   * Zatvorené štúdio (Jerry, 20. 12. 2026: vianočná pauza 23. 12. – 3. 1.,
+   * „tie tréningy nie sú zrušené, je proste zatvorené"). Dni, keď sa trénovať
+   * nedalo vinou štúdia — nie je to klientov freeze z čl. 4.7, preto sa
+   * nepočíta do „raz za spoluprácu" a nemá zmluvný strop 7 dní.
+   */
+  { id: "zatvorené štúdio", nazov: "zatvorené štúdio (sviatky, pauza)", maxDni: 31 },
 ];
 
 export const posunDniZmrazenia = (den: string, n: number): string =>
@@ -43,7 +50,7 @@ export function chybaZmrazenia(v: {
   const d = DOVODY_ZMRAZENIA.find((x) => x.id === v.dovod);
   if (!d) return "Vyber dôvod.";
   if (!Number.isInteger(v.dni) || v.dni < 1) return "Zadaj počet dní.";
-  if (v.dni > d.maxDni) return d.id === "dovolenka" ? "Dovolenka je najviac 7 dní (čl. 4.7)." : "Najviac 8 týždňov (čl. 4.6).";
+  if (v.dni > d.maxDni) return d.id === "dovolenka" ? "Dovolenka je najviac 7 dní (čl. 4.7)." : d.id === "zatvorené štúdio" ? "Zatvorené štúdio najviac 31 dní naraz." : "Najviac 8 týždňov (čl. 4.6).";
   if (d.id === "dovolenka" && v.uzMalDovolenku) return "Dovolenkové pozastavenie už klient raz mal — podľa čl. 4.7 je raz za spoluprácu.";
   const novy = posunDniZmrazenia(v.platnostDo, v.dni);
   const prekryv = (v.neskorsie || []).filter((b) => b.od > v.platnostOd && b.od <= novy).sort((a, b) => a.od.localeCompare(b.od))[0];

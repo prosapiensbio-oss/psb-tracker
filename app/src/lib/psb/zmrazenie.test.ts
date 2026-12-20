@@ -25,4 +25,9 @@ describe("predĺženie členstva (freeze)", () => {
     expect(chybaZmrazenia({ platnostOd: "2026-10-23", platnostDo: null, dni: 14, dovod: "zranenie" })).toContain("nemá koniec");
     expect(chybaZmrazenia({ ...vankova, dni: 14, dovod: "zranenie", zrusene: true })).toContain("zrušený");
   });
+  test("zatvorené štúdio: 12 dní bez stropu dovolenky a bez „raz za spoluprácu“", () => {
+    expect(chybaZmrazenia({ ...vankova, dni: 12, dovod: "zatvorené štúdio", uzMalDovolenku: true })).toBeNull();
+    expect(chybaZmrazenia({ ...vankova, dni: 32, dovod: "zatvorené štúdio" })).toContain("31 dní");
+    expect(poznamkaZmrazenia(12, "zatvorené štúdio", "2026-12-20", "2026-12-28")).toBe("predĺžené o 12 dní (zatvorené štúdio) 20. 12. — pôvodne do 28. 12.");
+  });
 });
