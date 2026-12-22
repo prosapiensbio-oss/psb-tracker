@@ -15,6 +15,7 @@ import { C } from "../../lib/psb/theme";
  * inak pruh o pol roka klame rovnako, ako klamal text pod P&L.
  */
 const SKUSA_SA: { text: string; tab: string; sub: string }[] = [
+  // Jarvis podľa prepínača (Terezkina správa, súhrn pre Obaja) naostro od 22. 12. 2026.
   // Jarvis (ranná správa, hlasovka, zápis) je naostro od 12. 12. 2026 — nič sa neskúša.
   // Prezentácia uzávierky A naostro od 12. 11. 2026 — nič sa neskúša.
   // Moja dochádzka je naostro od 14. 11. 2026 — nič sa neskúša.

@@ -97,6 +97,7 @@ import { Klienti } from "./Klienti";
 import { Marketing } from "./Marketing";
 import { VYSLEDKY_LISTY, Vysledky, Vzas } from "./Vzas";
 import { Kalendar, type KalUdalost, type Zmena as KalZmena } from "./Kalendar";
+import { terezkinoRano } from "./JarvisDnes";
 import { krokyZa, oknoMesiacov } from "./MarketingLievik";
 import { tokyKlientov } from "./Fluktuacia";
 import { VYCHODZIA_TEMA } from "./ThemeSwitch";
@@ -2232,7 +2233,8 @@ export function PSBApp() {
   }, [authed, loading, ranoSignal]); // eslint-disable-line react-hooks/exhaustive-deps
   // Clicking a client name in a bot reply → open that client in Klienti + pop the
   // floating chat open (so the conversation follows you onto the new tab).
-  const jarvisVedla = chat.asistent;
+  // Jerry má vedľa Notifikácií rozhovor; Terezka svoju správu na čítanie.
+  const jarvisVedla = chat.asistent || (terezkinoRano() && ktoSom?.toLowerCase() === "terezka");
   const onClientClick = (name: string) => {
     navigate("klienti", undefined, { client: name, nonce: Date.now() });
     chat.setFloatingOpen(true);
@@ -2572,7 +2574,7 @@ export function PSBApp() {
         isté dvakrát a rozišli by sa pri rolovaní a písaní.
       */}
       {active !== "jarvis" && (
-        <Assistant chat={chat} onClientClick={onClientClick} onNavigate={(tab2, sub) => navigate(tab2, sub)} bezSpustaca={!!mobil || (jarvisVedla && active === "dashboard")} />
+        <Assistant chat={chat} onClientClick={onClientClick} onNavigate={(tab2, sub) => navigate(tab2, sub)} bezSpustaca={!!mobil || (chat.asistent && active === "dashboard")} />
       )}
     </div>
     </ObdobieCtx.Provider>

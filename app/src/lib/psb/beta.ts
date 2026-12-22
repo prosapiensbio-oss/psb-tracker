@@ -15,3 +15,8 @@ export const jeBeta = (): boolean => {
   if (typeof location === "undefined") return false;
   return /(^|\/\/)kokpit-beta[.-]/.test(location.href) || location.hostname.startsWith("kokpit-beta");
 };
+
+/** To isté na serveri: podľa adresy, na ktorú požiadavka prišla. */
+export const jeBetaPoziadavka = (request: Request): boolean => {
+  try { return new URL(request.url).hostname.startsWith("kokpit-beta"); } catch { return false; }
+};

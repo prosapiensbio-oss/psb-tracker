@@ -5,7 +5,7 @@ import { bindings } from "../../lib/bindings.server";
 import { jeOdPlanovaca } from "../../lib/psb/cronToken.server";
 import { OTVORENIE_PODLA_DRUHU, ZAVER_PODLA_DRUHU } from "../../lib/psb/temaDna";
 import { preTrenera } from "../../lib/psb/registerServer";
-import { JARVIS_RANO_NAOSTRO, naTelefon } from "../../lib/psb/jarvisRano";
+import { JARVIS_RANO_NAOSTRO, RANO_TEREZKA_NAOSTRO, naTelefon } from "../../lib/psb/jarvisRano";
 import { rannaSprava } from "../../lib/psb/jarvisRano.server";
 import { tela } from "./email";
 import { rannyRegister } from "../../lib/psb/rannyRegister.server";
@@ -90,16 +90,16 @@ export const Route = createFileRoute("/api/push-rano")({
           // Ranná správa od Jarvisa namiesto zoznamu. Keď sa nepodarí, odíde
           // zoznam ako doteraz — ráno bez správy je horšie než ráno so starou.
           let odJarvisa = "";
-          if (JARVIS_RANO_NAOSTRO && trener === "Jerry" && ANTHROPIC_API_KEY) {
+          if (JARVIS_RANO_NAOSTRO && (trener === "Jerry" || (RANO_TEREZKA_NAOSTRO && trener === "Terezka")) && ANTHROPIC_API_KEY) {
             try {
-              const s = await rannaSprava(DB, ANTHROPIC_API_KEY, "Jerry", async () => ({ data, register, tema }), tela);
+              const s = await rannaSprava(DB, ANTHROPIC_API_KEY, trener, async () => ({ data, register, tema }), tela);
               odJarvisa = naTelefon(String((s.messages[0] as { text?: string })?.text || ""));
             } catch (e) { console.error("ranná správa od Jarvisa:", e); }
           }
 
           const riadky = moje.slice(0, V_SPRAVE).map((r) => `• ${r.title}`);
           const zvysok = moje.length - riadky.length;
-          const v = await posli(o, odJarvisa ? { titulok: "Jarvis", text: odJarvisa, url: "/#jarvis/rano", znacka: "rano" } : {
+          const v = await posli(o, odJarvisa ? { titulok: "Jarvis", text: odJarvisa, url: trener === "Jerry" ? "/#jarvis/rano" : "/#dashboard", znacka: "rano" } : {
             titulok: moje.length
               ? `Kokpit: ${moje.length} ${moje.length === 1 ? "vec" : moje.length < 5 ? "veci" : "vecí"} na dnes`
               : "Kokpit: dnes nič nehorí",

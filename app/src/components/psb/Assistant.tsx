@@ -373,6 +373,11 @@ function fmt(text: string, onClientClick?: (name: string) => void, onNavigate?: 
   });
 }
 
+/** Text od Jarvisa na čítanie (bez tlačidiel akcií) — mená klientov ostávajú odkazmi. */
+export function TextJarvisa({ text, jeKlient, onClientClick, onNavigate }: { text: string; jeKlient?: (meno: string) => boolean; onClientClick?: (name: string) => void; onNavigate?: (tab: string, sub?: string) => void }) {
+  return <>{fmt(text.replace(/```psb-action[\s\S]*?(```|$)/g, "").trim(), onClientClick, onNavigate, undefined, jeKlient)}</>;
+}
+
 // ── Shared chat brain — instantiate ONCE (in App) so the floating panel and the
 // inline dashboard widget share the same conversation. ─────────────────────────
 export type AssistantChat = ReturnType<typeof useAssistantChat>;

@@ -7,7 +7,7 @@ import { citajMail } from "./jarvisMail.server";
 import { preTrenera } from "./registerServer";
 import type { rannyRegister } from "./rannyRegister.server";
 import { otlacokPolozky, riadokStaleCaka, spomenuteVSprave, treningKluc, uzSpomenute, type DenSpomenutych } from "./jarvisProaktivny";
-import { RANO, RANO_SYSTEM, denSlovom, ranoId, terminKlienta, ranoZadanie, zvyknutyCas, type PodkladyRana } from "./jarvisRano";
+import { RANO, ranoSystem, denSlovom, ranoId, terminKlienta, ranoZadanie, zvyknutyCas, type PodkladyRana } from "./jarvisRano";
 
 type Rano = Awaited<ReturnType<typeof rannyRegister>>;
 type Tela = Parameters<typeof citajMail>[2];
@@ -15,11 +15,19 @@ type Tela = Parameters<typeof citajMail>[2];
 const MODEL = "claude-opus-5";
 
 /**
+ * Pamäť „čo už správa spomenula“ má každý tréner svoju. Jerryho ostáva pod
+ * pôvodným menom; Terezkina má vlastné, lebo ostrý Kokpit číta tú istú
+ * databázu a jej správa z bety by inak menila Jerryho „Stále čaká“.
+ */
+const spomenulAkcia = (trener: string) => (trener === "Jerry" ? "jarvis-rano-spomenul" : "jarvis-rano-spomenul-terezka");
+
+/**
  * `simuluj` = skúška nanečisto (beta): história sa nahradí tvrdením, že každá
  * vec s klientom padla v dvoch skorších správach bez zmeny. Nikdy nie naostro.
  */
 export async function podkladyRana(DB: D1Database, r: Rano, trener: string, tela: Tela, den = dnesPraha(), simuluj = false): Promise<PodkladyRana> {
   const kto = trener.toLowerCase();
+  const jeJerry = trener === "Jerry";
   const [ud, zm, dn, ml, vc, sp] = await DB.batch([
     DB.prepare("SELECT zaciatok, klient, typ, nazov FROM kal_udalosti WHERE trener = ?1 AND zmizla_at IS NULL AND zaciatok >= ?2 AND zaciatok < ?3 ORDER BY zaciatok")
       .bind(trener, posun(den, -90), posun(den, 15)),
@@ -28,7 +36,7 @@ export async function podkladyRana(DB: D1Database, r: Rano, trener: string, tela
     DB.prepare("SELECT client_name, note, created_at FROM client_notes WHERE created_at >= ?1 ORDER BY created_at DESC LIMIT 25").bind(posun(den, -7)),
     DB.prepare("SELECT id FROM email_spravy WHERE stav NOT IN ('vybavene','odstranene') AND kategoria <> 'ostatne' AND odpovedane_at IS NULL AND datum >= ?1 ORDER BY datum DESC LIMIT 5").bind(posun(den, -5)),
     DB.prepare("SELECT messages FROM jarvis_chats WHERE id LIKE ?1 AND id < ?2 ORDER BY id DESC LIMIT 1").bind(`rano-${kto}-%`, ranoId(kto, den)),
-    DB.prepare("SELECT new_value FROM vzas_audit WHERE action = 'jarvis-rano-spomenul' AND at >= ?1").bind(posun(den, -14)),
+    DB.prepare("SELECT new_value FROM vzas_audit WHERE action = ?2 AND at >= ?1").bind(posun(den, -14), spomenulAkcia(trener)),
   ]);
   const udalosti = ud.results as unknown as { zaciatok: string; klient: string | null; typ: string | null; nazov: string }[];
   const treningy = udalosti.filter((u) => u.typ === "trening" || u.typ === "uvodny");
@@ -69,7 +77,8 @@ export async function podkladyRana(DB: D1Database, r: Rano, trener: string, tela
   const vStaleCaka = new Set(registerVsetko.filter((x) => uz.has(x.kluc)).map((x) => x.klient));
   const spomenuti = klienti.filter((c) => !maBuduci.has(c.name) && !vStaleCaka.has(c.name) && moje.some((m) => m.client === c.name || `${m.title} ${m.detail}`.includes(c.name)));
 
-  const ids = (ml.results as unknown as { id: string }[]).map((x) => x.id);
+  // Maily a Gmail sú Jerryho — do Terezkinej správy sa ani nečítajú.
+  const ids = jeJerry ? (ml.results as unknown as { id: string }[]).map((x) => x.id) : [];
   let maily = "";
   if (ids.length) {
     try { maily = await citajMail(DB, { ids }, tela); } catch (e) { maily = `Maily sa nepodarilo prečítať: ${String(e).slice(0, 150)}`; }
@@ -88,40 +97,45 @@ export async function podkladyRana(DB: D1Database, r: Rano, trener: string, tela
           + (x.uhradene_at ? `uhradená ${x.uhradene_at.slice(0, 10)}` : x.odoslane_at ? `Kokpit ju poslal mailom ${x.odoslane_at.slice(0, 10)}` : "Kokpit ju mailom neposlal (mohla ísť inou cestou)"));
     } catch { /* faktúry nesmú zastaviť ráno */ }
   }
-  const gmail = await citajGmail(2);
+  const gmail = jeJerry ? await citajGmail(2) : null;
   let vcera = "";
   try {
     const m = JSON.parse(String((vc.results as unknown as { messages: string }[])[0]?.messages || "[]")) as { role: string; text: string }[];
-    vcera = m.map((x) => `${x.role === "user" ? "Jerry" : "Jarvis"}: ${String(x.text || "").replace(/```psb-action[\s\S]*?```/g, "").trim()}`).filter((x) => x.length > 8).join("\n").slice(-4000);
+    vcera = m.map((x) => `${x.role === "user" ? trener : "Jarvis"}: ${String(x.text || "").replace(/```psb-action[\s\S]*?```/g, "").trim()}`).filter((x) => x.length > 8).join("\n").slice(-4000);
   } catch { /* poškodený rozhovor nesmie zastaviť ráno */ }
 
+  // Pri Terezke len jej klienti a len pomenované tréningy: zmena súkromnej
+  // udalosti v jej kalendári do správy, ktorú vidí aj Jerry, nepatrí.
+  const cudzi = new Set(jeJerry ? [] : klienti.filter((c) => c.primaryTrainer !== trener).map((c) => c.name));
   return {
     den,
+    ...(jeJerry ? {} : { bezMailov: true }),
     treningy: vDen(den),
     zajtra: vDen(posun(den, 1)),
     register: registerVsetko.filter((x) => !uz.has(x.kluc)),
     staleCaka: registerVsetko.filter((x) => uz.has(x.kluc)).map((x) => ({ kluc: x.kluc, klient: x.klient || "", nadpis: x.nadpis })),
     otlacky: Object.fromEntries(registerVsetko.map((x) => [x.kluc, x.otlacok])),
     uvolnene: (zm.results as unknown as { klient: string | null; nazov: string; pred: string }[])
+      .filter((z) => jeJerry || !!z.klient)
       .map((z) => ({ kedy: z.pred.slice(0, 16), po: z.klient || z.nazov }))
       .filter((z) => volne(z.kedy) && !videne.has(z.kedy) && !!videne.add(z.kedy)),
     zvykne: spomenuti.map((c) => ({ klient: c.name, kedy: zvyknutyCas(treningy.filter((u) => u.klient === c.name && u.zaciatok.slice(0, 10) < den).map((u) => u.zaciatok)) })).filter((x) => x.kedy),
-    pauzy: klienti.filter((c) => c.status === "Pauza").map((c) => ({ klient: c.name, do: c.pauseUntil || "" })),
+    pauzy: klienti.filter((c) => c.status === "Pauza" && !cudzi.has(c.name)).map((c) => ({ klient: c.name, do: c.pauseUntil || "" })),
     // Kto je v „Stále čaká“, nemá ísť do správy druhou cestou (Jerry, 17. 12. 2026:
     // Matl stál v „Stále čaká“ a model sa naňho pýtal ešte raz zo zápisu v denníku).
-    dennik: (dn.results as unknown as { client_name: string; note: string; created_at: string }[]).filter((x) => !vStaleCaka.has(x.client_name)).map((x) => ({ kedy: x.created_at, klient: x.client_name, zapis: x.note.slice(0, 300) })),
+    dennik: (dn.results as unknown as { client_name: string; note: string; created_at: string }[]).filter((x) => !vStaleCaka.has(x.client_name) && !cudzi.has(x.client_name)).map((x) => ({ kedy: x.created_at, klient: x.client_name, zapis: x.note.slice(0, 300) })),
     maily, pocetMailov: ids.length, fakturyPisucich, gmail, vcera,
     tema: r.tema.tema,
   };
 }
 
-async function napis(key: string, zadanie: string): Promise<{ text: string; spotreba: Record<string, number> }> {
+async function napis(key: string, zadanie: string, system: string): Promise<{ text: string; spotreba: Record<string, number> }> {
   const resp = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
     body: JSON.stringify({
       model: MODEL, max_tokens: 8000, thinking: { type: "adaptive" }, output_config: { effort: "medium" },
-      system: RANO_SYSTEM, messages: [{ role: "user", content: zadanie }],
+      system, messages: [{ role: "user", content: zadanie }],
     }),
     signal: AbortSignal.timeout(90_000),
   });
@@ -133,11 +147,11 @@ async function napis(key: string, zadanie: string): Promise<{ text: string; spot
   return { text, spotreba: { kola: 1, vstup: j.usage?.input_tokens || 0, zapis: 0, citanie: 0, vystup: j.usage?.output_tokens || 0 } };
 }
 
-export type RannaSprava = { id: string; title: string; messages: unknown[]; /** Text práve napísanej novej správy (len pri `znova`). */ nova?: string; staleCaka?: PodkladyRana["staleCaka"] };
+export type RannaSprava = { id: string; title: string; messages: unknown[]; /** Kedy sa správa naposledy zapísala (ISO). */ kedy?: string; /** Text práve napísanej novej správy (len pri `znova`). */ nova?: string; staleCaka?: PodkladyRana["staleCaka"] };
 export async function nacitajRannuSpravu(DB: D1Database, id: string): Promise<RannaSprava | null> {
-  const x = await DB.prepare("SELECT id, title, messages FROM jarvis_chats WHERE id = ?1").bind(id).first<{ id: string; title: string; messages: string }>();
+  const x = await DB.prepare("SELECT id, title, messages, updated_at FROM jarvis_chats WHERE id = ?1").bind(id).first<{ id: string; title: string; messages: string; updated_at: string }>();
   if (!x) return null;
-  try { return { id: x.id, title: x.title, messages: JSON.parse(x.messages) as unknown[] }; } catch { return null; }
+  try { return { id: x.id, title: x.title, messages: JSON.parse(x.messages) as unknown[], kedy: x.updated_at }; } catch { return null; }
 }
 
 /** Rozhovor ako text pre model — bez blokov, posledných 4 000 znakov. */
@@ -174,15 +188,17 @@ export async function zapisSnimkuDna(DB: D1Database, den: string, treningy: stri
  * čaká“, inak by sa o dva týždne vrátili rozpísané), a stav dňa. Zápis pamäte
  * nesmie zhodiť správu, ktorá už je napísaná — chyba ide len do logu.
  */
-async function zapamatajSpravu(DB: D1Database, p: PodkladyRana, text: string, teraz: string) {
+async function zapamatajSpravu(DB: D1Database, p: PodkladyRana, text: string, teraz: string, trener: string) {
   try {
     const polozky = [
       ...spomenuteVSprave(text, p.register.filter((x): x is typeof x & { kluc: string; otlacok: string } => !!x.kluc && !!x.otlacok)),
       ...(p.staleCaka || []).map((x) => ({ kluc: x.kluc, otlacok: p.otlacky?.[x.kluc] || "" })).filter((x) => x.otlacok),
     ];
     await DB.prepare("INSERT INTO vzas_audit (id, at, actor, action, month, old_value, new_value) VALUES (?,?,?,?,?,?,?)")
-      .bind(crypto.randomUUID(), teraz, "app", "jarvis-rano-spomenul", null, null, JSON.stringify({ den: p.den, polozky })).run();
-    await zapisSnimkuDna(DB, p.den, treningyDna(p), teraz);
+      .bind(crypto.randomUUID(), teraz, "app", spomenulAkcia(trener), null, null, JSON.stringify({ den: p.den, polozky })).run();
+    // Snímka dňa je len Jerryho: číta ju `jarvis-zmena`. Terezkin deň by mu
+    // ohlásil ako zmenu v jeho kalendári.
+    if (trener === "Jerry") await zapisSnimkuDna(DB, p.den, treningyDna(p), teraz);
   } catch (e) { console.error("pamäť rannej správy:", e); }
 }
 
@@ -208,12 +224,12 @@ export async function rannaSprava(DB: D1Database, key: string, trener: string, n
     podklady.dnesPredtym = hotova ? rozhovorTextom(hotova.messages) : "";
     podklady.kalendar = await stavKalendara(DB, trener, m.kalendar);
   }
-  const { text: napisane, spotreba } = await napis(key, ranoZadanie(podklady));
+  const { text: napisane, spotreba } = await napis(key, ranoZadanie(podklady), ranoSystem(trener));
   // „Stále čaká“ pripisuje appka, nie model: tlačidlo musí niesť presný kľúč registra.
   const text = [napisane, riadokStaleCaka(podklady.staleCaka || [], den)].filter(Boolean).join("\n\n");
   if (m.nanecisto) return { id, title: "nanečisto", messages: [{ role: "assistant", text }], nova: text, staleCaka: podklady.staleCaka || [] };
   const teraz = new Date().toISOString();
-  await zapamatajSpravu(DB, podklady, napisane, teraz);
+  await zapamatajSpravu(DB, podklady, napisane, teraz, trener);
   if (hotova && m.znova) {
     // Číta sa znova tesne pred zápisom: medzitým mohla pribudnúť Jerryho odpoveď.
     const cerstva = (await nacitajRannuSpravu(DB, id)) ?? hotova;
@@ -226,10 +242,11 @@ export async function rannaSprava(DB: D1Database, key: string, trener: string, n
     return { ...ulozena, nova: text };
   }
   // DO NOTHING: keď sa dve otvorenia stretli, platí prvá správa — v druhej by zmizla odpoveď, ktorú už Jerry napísal.
-  await DB.prepare("INSERT INTO jarvis_chats (id, title, messages, archived, kategoria, updated_at) VALUES (?1, ?2, ?3, 0, ?4, ?5) ON CONFLICT(id) DO NOTHING")
-    .bind(id, `☀️ Ráno · ${denSlovom(den)}`, JSON.stringify([{ role: "assistant", text }]), RANO, teraz).run();
+  await DB.prepare("INSERT INTO jarvis_chats (id, title, messages, archived, kategoria, updated_at) VALUES (?1, ?2, ?3, ?6, ?4, ?5) ON CONFLICT(id) DO NOTHING")
+    // Terezkina správa je na čítanie, nie rozhovor — v histórii Jarvisa leží v archíve.
+    .bind(id, `☀️ Ráno${trener === "Jerry" ? "" : ` ${trener}`} · ${denSlovom(den)}`, JSON.stringify([{ role: "assistant", text }]), RANO, teraz, trener === "Jerry" ? 0 : 1).run();
   await DB.prepare("INSERT INTO vzas_audit (id, at, actor, action, month, old_value, new_value) VALUES (?,?,?,?,?,?,?)")
-    .bind(crypto.randomUUID(), teraz, "app", "jarvis-spotreba", null, MODEL, JSON.stringify({ ...spotreba, vyber: "rano", kategoria: RANO })).run().catch(() => {});
+    .bind(crypto.randomUUID(), teraz, "app", "jarvis-spotreba", null, MODEL, JSON.stringify({ ...spotreba, vyber: trener === "Jerry" ? "rano" : `rano-${trener.toLowerCase()}`, kategoria: RANO })).run().catch(() => {});
   const ulozena = await nacitajRannuSpravu(DB, id);
   if (!ulozena) throw new Error("Ranná správa sa neuložila.");
   return m.znova ? { ...ulozena, nova: text } : ulozena;

@@ -24,6 +24,7 @@ const SRC = join(KOREN, "src");
 
 /** Výrazy, ktoré sa zo zdrojáku rozobrať nedajú — kľúč „súbor|výraz“. */
 const DYNAMICKE: Record<string, { hodnoty: string[]; predpona?: string }> = {
+  "src/lib/psb/jarvisRano.server.ts|spomenulAkcia(trener)": { hodnoty: ["jarvis-rano-spomenul", "jarvis-rano-spomenul-terezka"] },
   // Druh SMS rozhoduje pomocná funkcia — hodnoty sa berú priamo z nej.
   "src/routes/api/sms.ts|akciaSmsAuditu({ dotaznik: jeDotaznik, hromadna: b.hromadna, druh: b.druh })": {
     hodnoty: [

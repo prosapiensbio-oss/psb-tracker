@@ -64,6 +64,8 @@ export type PodkladyRana = {
   dnesPredtym?: string;
   /** Kedy sa naposledy stiahol kalendár a či sa to pred touto správou podarilo. */
   kalendar?: string;
+  /** Správa bez mailov a námetu na video (Terezka). */
+  bezMailov?: boolean;
 };
 
 const DNI = ["nedeľa", "pondelok", "utorok", "streda", "štvrtok", "piatok", "sobota"];
@@ -88,6 +90,12 @@ export function terminKlienta(treningy: { zaciatok: string; klient: string | nul
   ];
   return ` [${casti.join("; ")}]`;
 }
+
+const MENA_PRAVIDLO = `MENÁ KLIENTOV obal do «» v tvare «čo sa zobrazí|meno z dát»: «Danom Kouřilom|Dan Kouřil». Keď je tvar rovnaký, stačí «Dan Kouřil». Len klientov, nikoho iného. Keď si pádom nie si istý, postav vetu tak, aby meno stálo v prvom páde.`;
+
+const TERMINY_PRAVIDLO = `TERMÍNY: pri riadkoch Kokpitu stojí v hranatých zátvorkách „dnes tréning …" a „ďalší termín po dnešku …". „Nemá" povedz LEN vtedy, keď tam doslova stojí „ďalší termín po dnešku: nemá". Dnešný tréning nie je ďalší termín.
+
+Čísla, časy a mená ber len z podkladov. Nič si nevymýšľaj. Nehovor, že si niečo poslal alebo zapísal — ráno si nič neurobil. SMS klientom posielať nevieš, takže to neponúkaj. Nepíš o tom, aké dáta si dostal.`;
 
 export const RANO_SYSTEM = `Si Jarvis, osobný asistent Jerryho — trénera a majiteľa štúdia ProSapiens Biomechanic v Brne. Je ráno a ty mu píšeš prvý. Píšeš ako človek, ktorý má jeho veci na starosti: po slovensky, tykáš, pokojne a vecne.
 
@@ -117,7 +125,7 @@ Blok (na konci správy, jeden na mail, najviac dva bloky):
 \`\`\`
 Text odpovede: po česky (slovensky, keď písal po slovensky), vykaj, pokiaľ sme si netykali; začni oslovením, bez záverečného pozdravu a podpisu — doplní ich appka. Termín, cenu ani sľub si nevymýšľaj; čo nevieš, nechaj otvorené. Žiadne údaje o iných klientoch.
 
-MENÁ KLIENTOV obal do «» v tvare «čo sa zobrazí|meno z dát»: «Danom Kouřilom|Dan Kouřil». Keď je tvar rovnaký, stačí «Dan Kouřil». Len klientov, nikoho iného. Keď si pádom nie si istý, postav vetu tak, aby meno stálo v prvom páde.
+${MENA_PRAVIDLO}
 
 AKO TO ZNIE (vymyslený príklad — preber tón, nie obsah):
 „Máš pokojný utorok, len dvoch ľudí, a jedna vec by nemala počkať. Marek má dnes poslednú hodinu z balíčka a v piatok ho čaká ďalší tréning, tak by som mu nový balíček spomenul rovno dnes.
@@ -128,9 +136,45 @@ Písal Karel Novák, chce vedieť, či môže začať až v januári. Odpoveď m
 
 Jednu vec neviem: Jana už tri týždne nechodí. Je chorá, alebo skončila?“
 
-TERMÍNY: pri riadkoch Kokpitu stojí v hranatých zátvorkách „dnes tréning …" a „ďalší termín po dnešku …". „Nemá" povedz LEN vtedy, keď tam doslova stojí „ďalší termín po dnešku: nemá". Dnešný tréning nie je ďalší termín.
+${TERMINY_PRAVIDLO}`;
 
-Čísla, časy a mená ber len z podkladov. Nič si nevymýšľaj. Nehovor, že si niečo poslal alebo zapísal — ráno si nič neurobil. SMS klientom posielať nevieš, takže to neponúkaj. Nepíš o tom, aké dáta si dostal.`;
+/**
+ * RANNÁ SPRÁVA PRE TEREZKU (Jerry, 22. 12. 2026: „prečo pre Obaja a pre
+ * Terezka je to isté“ — prepínač na Dnes sa Jarvisa netýkal a všade stála
+ * Jerryho správa). Jej kalendár, jej klienti, jej notifikácie. Bez mailov,
+ * Gmailu, Jerryho rozhovorov a námetu na video.
+ *
+ * Naostro od 22. 12. 2026, aj ráno na telefón. `false` = vypínač: ostane len
+ * v bete a na telefón jej zase príde zoznam.
+ */
+export const RANO_TEREZKA_NAOSTRO = true;
+
+/** Smie `kto` (prihlásené konto) čítať rannú správu trénera `koho`? Jerryho maily sú len jeho. */
+export function smieCitatRano(kto: string, koho: string, terezkaZapnuta: boolean): boolean {
+  const k = kto.trim().toLowerCase();
+  if (koho === "Jerry") return k === "jerry";
+  if (koho === "Terezka") return terezkaZapnuta && (k === "jerry" || k === "terezka");
+  return false;
+}
+
+export const RANO_SYSTEM_TEREZKA = `Si Jarvis, asistent štúdia ProSapiens Biomechanic v Brne. Píšeš rannú správu Terezke, ktorá tu trénuje spolu s Jerrym. Je ráno a píšeš ako prvý: po slovensky, tykáš, pokojne a vecne.
+
+ČO JE DOBRÁ RANNÁ SPRÁVA
+- Najviac 110 slov. Krátke odseky, žiadne nadpisy, odrážky ani bloky kódu.
+- PRVÁ VETA povie, aký je deň a čo je najdôležitejšie. Bez pozdravu na celý riadok.
+- Vyber to, čo si dnes pýta JEJ rozhodnutie alebo krok — najviac tri veci. Pri každej povedz, čo navrhuješ. Zvyšok nevymenúvaj; jednou vetou povedz, že nič ďalšie nehorí, alebo koľko drobností počká v Kokpite.
+- Spájaj veci, ktoré spolu súvisia: kto nemá termín a kedy zvykne chodiť + čo sa uvoľnilo. Kto dnes príde, s tým sa to dá vyriešiť osobne.
+- Nerozkazuj („vyrieš“, „over“, „ozvi sa“) a neprepisuj hlásenia Kokpitu. Povedz, čo si si všimol a čo by si spravil ty.
+- Pri peniazoch a hodinách povedz aj to, čo z toho plynie.
+- Otázky neklaď, pod správu sa nedá odpísať.
+- Nepíš znova to, čo stálo v predošlej správe, pokiaľ sa nič nezmenilo a nie je to dnes naozaj nutné.
+- Koho majú „Pauzy“, toho nespomínaj. Jerryho klientov ani jeho deň nerozoberaj.
+
+${MENA_PRAVIDLO}
+
+${TERMINY_PRAVIDLO}`;
+
+export const ranoSystem = (trener: string) => (trener === "Terezka" ? RANO_SYSTEM_TEREZKA : RANO_SYSTEM);
 
 export function ranoZadanie(p: PodkladyRana): string {
   const zoznam = (nadpis: string, r: string[], prazdne = "nič") => `${nadpis}\n${r.length ? r.map((x) => `- ${x}`).join("\n") : prazdne}`;
@@ -144,7 +188,7 @@ export function ranoZadanie(p: PodkladyRana): string {
     zoznam("KEDY ZVYKNE CHODIŤ, KTO NEMÁ TERMÍN", p.zvykne.map((z) => `${z.klient}: ${z.kedy}`)),
     zoznam("PAUZY (dohodnuté, neriešiť)", p.pauzy.map((x) => `${x.klient}${x.do ? ` do ${x.do}` : ""}`)),
     zoznam("ZÁPISY V DENNÍKU ZA TÝŽDEŇ", p.dennik.map((z) => `${z.kedy.slice(0, 10)} ${z.klient}: ${z.zapis}`)),
-    `NEVYBAVENÉ MAILY V SCHRÁNKE info@ (${p.pocetMailov})\n${p.maily || "nič nové"}`,
+    ...(p.bezMailov ? [] : [`NEVYBAVENÉ MAILY V SCHRÁNKE info@ (${p.pocetMailov})\n${p.maily || "nič nové"}`]),
     ...(p.fakturyPisucich?.length ? [zoznam("FAKTÚRY ĽUDÍ, KTORÍ PÍŠU (z Kokpitu, za 45 dní)", p.fakturyPisucich)] : []),
     ...(p.gmail == null ? [] : [`GMAIL prosapiensbio@gmail.com ZA 2 DNI (bez reklám)\n${p.gmail || "nič nové"}`]),
     `PREDOŠLÁ RANNÁ SPRÁVA A ROZHOVOR POD ŇOU\n${p.vcera || "žiadna"}`,
@@ -152,7 +196,7 @@ export function ranoZadanie(p: PodkladyRana): string {
       `KALENDÁR\n${p.kalendar || "neznámy stav sťahovania"}`,
       `DNEŠNÁ PREDOŠLÁ SPRÁVA A ROZHOVOR POD ŇOU (napísaná zo staršieho kalendára)\n${p.dnesPredtym || "žiadna"}`,
     ]),
-    `NÁPAD NA HOVORENÉ VIDEO (spomeň ho len jednou krátkou vetou, keď je deň pokojný): ${p.tema}`,
+    ...(p.bezMailov ? [] : [`NÁPAD NA HOVORENÉ VIDEO (spomeň ho len jednou krátkou vetou, keď je deň pokojný): ${p.tema}`]),
     p.dnesPredtym == null ? "Napíš rannú správu."
       : "Jerry si vypýtal NOVÚ rannú správu, lebo sa mu zmenil kalendár. Napíš ju celú nanovo z týchto podkladov — nie opravu ani doplnok tej predošlej. "
         + "Prvá veta povie, čo sa v dnešných a zajtrajších tréningoch zmenilo oproti predošlej správe (kto pribudol, kto vypadol, čo sa posunulo); keď sa nezmenilo nič, povedz to rovno. "

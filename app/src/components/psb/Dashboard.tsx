@@ -478,7 +478,7 @@ export function Dashboard({
   /** „Napísať" z karty „Balíček dojde" — otvorí stôl klienta s výpisom. */
   onVypisKlientovi?: (meno: string) => void;
   assistantChat: AssistantChat;
-  /** Jarvis s rannou správou vedľa Notifikácií — len Jerry. */
+  /** Jarvis s rannou správou vedľa Notifikácií — Jerry aj Terezka. */
   jarvisVedla?: boolean;
   onClientClick: (name: string) => void;
   trainer: string;
@@ -2013,7 +2013,7 @@ export function Dashboard({
         registerPanel={jarvisVedla ? (
           <DveOkna kluc="psb-dnes-okna" menoVlavo="Notifikácie" menoVpravo="Jarvis" farbaVlavo={kriticke.length ? C.red : undefined}
             vlavo={<>{registerPas}{kalRiadok}</>}
-            vpravo={<JarvisDnes chat={assistantChat} onClientClick={onClientClick} onNavigate={onNavigate} />} />
+            vpravo={<JarvisDnes trainer={trainer} onTrainer={onTrainer} kalendar={kalendar} register={registerVsetky} clients={clients} chat={assistantChat} onClientClick={onClientClick} onNavigate={onNavigate} />} />
         ) : <>{registerPas}{kalRiadok}</>}
         /* Koniec balíčka zostal POD prístrojmi, hoci register sa presunul nad
            ne. Je to jediná karta, ktorá hovorí o peniazoch, čo sa dajú získať

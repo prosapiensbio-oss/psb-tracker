@@ -433,9 +433,9 @@ export async function saveJarvisChat(chat: { id: string; title: string; messages
 }
 
 /** Dnešná ranná správa od Jarvisa; keď ešte nie je, server ju napíše (trvá to aj minútu). */
-export async function nacitajRano(): Promise<{ ok: boolean; id?: string; title?: string; messages?: unknown[]; error?: string }> {
+export async function nacitajRano(trener: "Jerry" | "Terezka" = "Jerry"): Promise<{ ok: boolean; kedy?: string; id?: string; title?: string; messages?: unknown[]; error?: string }> {
   try {
-    const r = await post("/api/jarvis-rano", {});
+    const r = await post("/api/jarvis-rano", { trener });
     const t = await r.text();
     try { return JSON.parse(t) as { ok: boolean; error?: string }; } catch { return { ok: false, error: `HTTP ${r.status}` }; }
   } catch { return { ok: false, error: "spojenie zlyhalo" }; }
