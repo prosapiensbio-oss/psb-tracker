@@ -48,7 +48,7 @@ import { ZdravieKokpitu } from "./ZdravieKokpitu";
 import { KrokDopyty, KrokUzavierka, type KrokUzavierkyKarta, ZdrojeKlientov } from "./WorkspaceKroky";
 import { VytazenostTyzdna } from "./WorkspaceKroky";
 import { PoukazyKarta } from "./PoukazyKarta";
-import { jePoukazKlient, klientPoukazu, popisPoukazu, poukazPrePlatbu } from "../../lib/psb/poukazy";
+import { jePoukazKlient, klientPoukazu, popisPoukazu, poukazPrePlatbu, poukazyNaVyber, spominaPoukaz } from "../../lib/psb/poukazy";
 import { AutomatickeBalicky, TyzdenKalendara, type Zvyraznenie, KrokPlatnost, KrokSms, NadpisSekcie, OtazkyPlatieb, ProfilKlienta, VsetkoVybavene } from "./WorkspaceKroky";
 import { bezAktivnehoBalicka, klucVybaveniaBezBalicka, treningyZObochZdrojov, vMinuseKlienta, type BezBalicka } from "../../lib/psb/bezBalicka";
 import { dlhJednehoKlienta, dlznici as spocitajDlznikov, type Dlznik } from "../../lib/psb/dlznici";
@@ -1028,7 +1028,8 @@ export function Workspace({ clients, mena, ktoSom, data, kalUdalosti, buduceTren
   const davkaPlatieb = (polozky: NepriradenaPlatba[]) =>
     polozky
       .map((p) => ({ kluc: klucPolozky("platby", p), p }))
-      .filter(({ kluc, p }) => !hotove.has(kluc) && mena.includes(text(kluc, p.navrh).trim()))
+      // Platba, ktorá spomína poukaz, nejde klientovi v dávke (23. 12. 2026) — rozhodne človek.
+      .filter(({ kluc, p }) => !hotove.has(kluc) && mena.includes(text(kluc, p.navrh).trim()) && !spominaPoukaz(p.text))
       .map(({ kluc, p }) => ({ kluc, fioId: p.fioId, klient: text(kluc, p.navrh).trim() }));
 
   const potvrdDavku = async (polozky: NepriradenaPlatba[]) => {
@@ -1587,6 +1588,7 @@ export function Workspace({ clients, mena, ktoSom, data, kalUdalosti, buduceTren
                       const delenie = delim === p.fioId;
                       // Platba za poukaz (13. 12. 2026): faktúra, alebo suma + priezvisko kupujúceho.
                       const vp = poukazPrePlatbu(data.poukazy || [], { suma: p.suma, text: p.text, faktura: p.faktura?.cislo, fakturaKlient: p.faktura?.istota === "jedna" ? p.faktura.klient : null });
+                      const naVyber = poukazyNaVyber(data.poukazy || [], p.suma);
                       const spolu = diely.reduce((n, d) => n + (Number(d.suma) || 0), 0);
                       return (
                         <div key={kluc} style={{ ...riadok, flexWrap: "wrap" }}>
@@ -1614,6 +1616,20 @@ export function Workspace({ clients, mena, ktoSom, data, kalUdalosti, buduceTren
                               disabled={pracujem === kluc} style={hlavne(true)}>
                               {pracujem === kluc ? "…" : `Priradiť k poukazu ${vp.cislo}`}
                             </button>
+                          )}
+                          {/* RUČNÝ VÝBER POUKAZU (23. 12. 2026): platí niekto iný alebo v texte chýba
+                              priezvisko. Výber len vyplní políčko, zapíše až „Priradiť“. */}
+                          {!vp && !delenie && naVyber.length > 0 && (
+                            <select value={jePoukazKlient(t) ? t : ""} aria-label="Platba za poukaz"
+                              onChange={(e) => { nastavText(kluc, e.target.value); if (e.target.value) setInyPrijem(p.fioId); }}
+                              style={{ ...vstup(false), cursor: "pointer", color: naVyber[0].sumaSedi ? C.green : C.textMuted }}>
+                              <option value="">{naVyber[0].sumaSedi ? `za poukaz? na ${kc(p.suma)} čaká ${naVyber[0].poukaz.cislo}` : "za poukaz…"}</option>
+                              {naVyber.map(({ poukaz, sumaSedi }) => (
+                                <option key={poukaz.cislo} value={klientPoukazu(poukaz.cislo)}>
+                                  {`${poukaz.cislo} · ${poukaz.kupujuci} · ${kc(poukaz.cena)}${sumaSedi ? " · suma sedí" : ""}`}
+                                </option>
+                              ))}
+                            </select>
                           )}
                           {/* FAKTÚRA JE VÄZBA: VS sedí na jednu faktúru a suma tiež, stačí
                               jeden klik. Zapisuje človek a nič sa z toho nenaučí (server). */}

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { cisloZKlienta, dalsieCislo, jePoukazKlient, klientPoukazu, koncia, platnostPoukazu, poukazPrePlatbu, stavPoukazov, type Poukaz } from "./poukazy";
+import { cisloZKlienta, dalsieCislo, jePoukazKlient, klientPoukazu, koncia, platnostPoukazu, poukazPrePlatbu, poukazyNaVyber, spominaPoukaz, stavPoukazov, type Poukaz } from "./poukazy";
 
 const zaklad: Poukaz = {
   cislo: "P-2026-01", kupujuci: "Iva Stoklasková", naCo: "6h Balíček", hodiny: 6, cena: 7790,
@@ -39,6 +39,26 @@ describe("poukazy", () => {
     const f = stavPoukazov([{ ...zaklad, cislo: "P-2026-05", sposob: "faktura" }], []);
     expect(poukazPrePlatbu(f, { suma: 7790, text: "20260050 MGR. FILIP STRANAVSKY", faktura: "20260050", fakturaKlient: "Iva Stoklaskova" })?.cislo).toBe("P-2026-05");
     expect(poukazPrePlatbu(s, { suma: 7790, text: "Někdo jiný" })).toBeUndefined();
+  });
+
+  test("platba spomína poukaz bez priezviska: jediný čakajúci na tú sumu sa ponúkne", () => {
+    const akis = { ...zaklad, cislo: "P-2026-03", kupujuci: "Panagiotis Tsiolis", naCo: "suma", hodiny: null, cena: 3000, predane: "2026-12-22" } as Poukaz;
+    const text = "Akis darkvy poukaz · Filip Stráňavský";
+    expect(spominaPoukaz(text)).toBe(true);
+    expect(poukazPrePlatbu(stavPoukazov([zaklad, akis], []), { suma: 3000, text })?.cislo).toBe("P-2026-03");
+    // iná suma, dva rovnaké poukazy alebo text bez poukazu: nehádať
+    expect(poukazPrePlatbu(stavPoukazov([akis], []), { suma: 2500, text })).toBeUndefined();
+    expect(poukazPrePlatbu(stavPoukazov([akis, { ...akis, cislo: "P-2026-04" }], []), { suma: 3000, text })).toBeUndefined();
+    expect(poukazPrePlatbu(stavPoukazov([akis], []), { suma: 3000, text: "Akis" })).toBeUndefined();
+  });
+
+  test("ručný výber: len čakajúce poukazy, zhodná suma prvá", () => {
+    const s = stavPoukazov([
+      { ...zaklad, predane: "2026-12-20" },
+      { ...zaklad, cislo: "P-2026-02", cena: 3000 },
+      { ...zaklad, cislo: "P-2026-03", cena: 4000 },
+    ], [{ klient: "Poukaz P-2026-03", suma: 4000 }]);
+    expect(poukazyNaVyber(s, 3000).map((x) => [x.poukaz.cislo, x.sumaSedi])).toEqual([["P-2026-02", true], ["P-2026-01", false]]);
   });
 
   test("pripomienka mesiac pred koncom a dva týždne po ňom, uplatnený mlčí", () => {

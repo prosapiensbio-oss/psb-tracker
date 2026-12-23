@@ -141,7 +141,22 @@ export function poukazPrePlatbu(
   }
   const priezvisko = (p: Poukaz) => normName(p.kupujuci).split(" ").filter(Boolean).pop() || "";
   const zhoda = cakaju.filter((p) => sumaSedi(p) && priezvisko(p).length >= 4 && text.includes(priezvisko(p).slice(0, -1)));
-  return zhoda.length === 1 ? zhoda[0] : undefined;
+  if (zhoda.length) return zhoda.length === 1 ? zhoda[0] : undefined;
+  // Text hovorí o poukaze, ale priezvisko v ňom nie je („Akis darkvy poukaz · Filip Stráňavský“,
+  // 23. 12. 2026 — platba skončila na klientovi). Stačí, keď na tú sumu čaká práve jeden poukaz.
+  if (!spominaPoukaz(platba.text)) return undefined;
+  const naSumu = cakaju.filter(sumaSedi);
+  return naSumu.length === 1 ? naSumu[0] : undefined;
+}
+
+/** Text platby spomína poukaz — taká platba nesmie ísť klientovi hromadne, bez pohľadu človeka. */
+export const spominaPoukaz = (text: string) => /poukaz|voucher/.test(normName(text || ""));
+
+/** Poukazy čakajúce na peniaze pre ručný výber pri platbe; tie, na ktoré sedí suma, sú prvé. */
+export function poukazyNaVyber(poukazy: PoukazSoStavom[], suma: number): { poukaz: PoukazSoStavom; sumaSedi: boolean }[] {
+  return poukazy.filter((p) => p.stav === "caka")
+    .map((poukaz) => ({ poukaz, sumaSedi: Math.abs(poukaz.cena - poukaz.zaplatene - suma) < 1 }))
+    .sort((a, b) => Number(b.sumaSedi) - Number(a.sumaSedi) || b.poukaz.predane.localeCompare(a.poukaz.predane));
 }
 
 export type KoniecPoukazu = { kluc: string; cislo: string; kupujuci: string; naCo: string; cena: number; platiDo: string; dni: number };
