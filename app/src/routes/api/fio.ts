@@ -5,6 +5,7 @@ import { currentUser, isAuthed, unauthorized } from "../../lib/psb/auth.server";
 import { bindings } from "../../lib/bindings.server";
 import { jeOdPlanovaca } from "../../lib/psb/cronToken.server";
 import { fioKluc, parseFio, smieSaNaucit, type FioRiadok } from "../../lib/psb/fio";
+import { uzJeV, zhodaZoZapisanych, type ZapisanyPohyb, type Zhoda } from "../../lib/psb/fioZhoda";
 import { jeKategoriaPrijmu } from "../../lib/psb/kategoriePrijmov";
 import { dnesPraha } from "../../lib/psb/cas";
 import { chybaOdpovede, pohybyZOdpovede, urlNove, urlObdobie, zostatokNaZapis, zostatokZOdpovede, type FioOdpoved } from "../../lib/psb/fioApi";
@@ -34,44 +35,9 @@ const uid = () => crypto.randomUUID();
 // Jedna definícia s klientom — viď fio.fioKluc (poradie duplicít bez ID).
 const kluc = fioKluc;
 
-/**
- * UŽ TO MÁME? Ten istý pohyb má z API iný kľúč než z CSV.
- *
- * Z API je kľúč `fio:<ID pohybu>`, z exportu „Pohyby na všech účtech" (ktorý
- * ID nemá) `dátum|suma|protistrana`. A protistrana sa v oboch zdrojoch volá
- * inak: CSV ju pri prevodoch vyčítalo z popisu („Jerry vyplata"), API vracia
- * číslo účtu („2323438014/3030"). Kľúč teda nesadne ani po oprave.
- *
- * Preto trojstupňovo: presný kľúč → kľúč bez ID → a nakoniec DEŇ A SUMA.
- * Posledný krok je párovanie po kusoch: keď v ten deň s tou sumou stoja
- * v databáze dva riadky, spária sa dva — nie všetky. Dve výplaty po 1 500 Kč
- * v jeden deň sú bežné a zliať ich by znamenalo stratiť jednu.
- *
- * Platí len na riadky s ID, teda z API; pre CSV sa nič nemení.
- */
-type Zhoda = { kluce: Set<string>; dvojice: Map<string, number> };
-
-const uzJeV = (e: Zhoda, r: FioRiadok): boolean => {
-  if (e.kluce.has(kluc(r))) return true;
-  if (!r.id) return false;
-  if (e.kluce.has(kluc({ ...r, id: undefined }))) return true;
-  const dvojica = `${r.datum}|${r.suma}`;
-  const kolko = e.dvojice.get(dvojica) || 0;
-  if (kolko <= 0) return false;
-  e.dvojice.set(dvojica, kolko - 1);
-  return true;
-};
-
-/** Čo už v databáze je — kľúče aj počty dvojíc deň+suma. */
+/** Čo už v databáze je — pravidlo zhody a jeho pasce sú v lib/psb/fioZhoda.ts. */
 async function uzZapisane(DB: import("@cloudflare/workers-types").D1Database): Promise<Zhoda> {
-  const r = ((await DB.prepare("SELECT dedup_key, date, amount_czk FROM fio_transactions").all()).results || []) as
-    { dedup_key: string; date: string; amount_czk: number }[];
-  const dvojice = new Map<string, number>();
-  for (const x of r) {
-    const k = `${String(x.date).slice(0, 10)}|${x.amount_czk}`;
-    dvojice.set(k, (dvojice.get(k) || 0) + 1);
-  }
-  return { kluce: new Set(r.map((x) => x.dedup_key)), dvojice };
+  return zhodaZoZapisanych(((await DB.prepare("SELECT dedup_key, date, amount_czk, typ FROM fio_transactions").all()).results || []) as ZapisanyPohyb[]);
 }
 
 export const Route = createFileRoute("/api/fio")({
