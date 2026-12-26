@@ -1266,5 +1266,15 @@ ako výsledok vyzerá v SERP (titulok a popis z Yoastu) od prepnutia témy
 23. 9., a čo iné stojí nad ním.
 
 - ~~**Jerryho google účet nemá na property prístup.**~~ **Vybavené 26. 12. 2026.**
-- **V Search Console stále nie je odoslaná žiadna sitemapa** (0 z 0 v novej
-  property). Odoslať sa dá odteraz priamo — čaká na Jerryho pokyn.
+- ~~**V Search Console nie je odoslaná žiadna sitemapa.**~~ **Vybavené
+  26. 12. 2026.** `https://www.prosapiens.cz/sitemap_index.xml` je odoslaná,
+  typ „Index súborov Sitemap", stav **Úspech**, 0 chýb a 0 varovaní. Google ju
+  načítal v ten istý deň. Overené z dvoch strán: riadok v rozhraní a
+  `sitemaps.list` cez servisný účet (2. 12. vracal prázdno).
+  Pôvodná položka z 2. 12. — otvorená od vtedy — je tým zavretá.
+
+**Pasca pri overovaní webu zvonku:** `curl` s krátkym user-agentom dostane
+z prosapiens.cz **HTTP 466** (WAF) aj na `robots.txt` a `sitemap_index.xml`.
+S plnou hlavičkou Chromu je to 200. Pri kontrole webu teda vždy posielaj
+`-A "Mozilla/5.0 (Macintosh; …) Chrome/… Safari/537.36"` — inak si z blokácie
+urobíš záver o nedostupnom súbore.
