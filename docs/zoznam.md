@@ -1221,3 +1221,50 @@ cesta: pridať si `https://www.prosapiens.cz/` ako vlastnú property v Search
 Console a overiť ju cez Google Analytics alebo TXT záznam v DNS na
 Websupporte. Na webe nie je ani overovacia meta značka, ani výstup Site Kitu,
 takže cez plugin to nepôjde.
+
+### Property pridaná a AI Overviews vylúčené — 26. 12. 2026
+
+`https://www.prosapiens.cz/` je od 26. 12. 2026 pridaná v Search Console pod
+účtom ProSapiens Biomechanic. **Overilo sa samo** („Vlastníctvo bolo
+automaticky overené", metóda **Súbor HTML**) — overovací súbor na webe už
+niekde ležal z minulosti, takže nebolo treba ani meta značku, ani DNS.
+História je celá k dispozícii hneď (12 mesiacov: 2 690 klikov / 113 tis.
+zobrazení / CTR 2,4 % / Ø pozícia 6).
+
+Čo sa tým dalo konečne overiť — a čo z toho vyšlo:
+
+- **Ručné akcie: „Neboli zistené žiadne problémy."** Bod 2 pôvodného zadania
+  je uzavretý.
+- **Problémy so zabezpečením: žiadne.**
+- **Indexovanie → Stránky: 70 indexovaných, 19 neindexovaných**
+  (12 presmerovaní, 1× 404, 6 prehľadaných a neindexovaných). Zelený stĺpec
+  je od 27. 9. do 21. 12. **plochý na ~70** — žiadny prepad pokrytia.
+  Bod 1 pôvodného zadania je uzavretý.
+- **Vzhľad vo vyhľadávaní: jediný riadok „Úryvky o výrobkoch", 0 klikov /
+  3 zobrazenia.** Nič, čo by vysvetľovalo pokles.
+- **AI Overviews NIE SÚ príčina.** Samostatný prehľad „Funkcie generatívnej
+  umelej inteligencie" v oknách 1.–24.:
+
+  | mesiac | všetko | z toho AI | podiel zobrazení |
+  |---|---|---|---|
+  | september | 214 klikov / 7 671 zobr. / 2,79 % | 59 / 2 100 / 2,8 % | 27 % |
+  | október | 182 / 7 554 / 2,41 % | 36 / 2 020 / 1,8 % | 27 % |
+  | november | 155 / 8 401 / 1,85 % | 50 / 2 410 / 2,1 % | 29 % |
+  | december | 144 / 7 346 / 1,96 % | 38 / 1 870 / 2,0 % | 25 % |
+
+  Podiel AI sa nehýbe (25–29 %) a CTR v AI je rovnaká ako celková. Po odrátaní
+  AI zostáva: september 155 klikov / 5 571 zobr. = **2,78 %**, november
+  105 / 5 991 = **1,75 %**, december 106 / 5 476 = **1,94 %**. **Pokles je
+  v obyčajných modrých odkazoch, nie v AI.** (Čísla AI sú zaokrúhlené na tri
+  platné číslice, takže odvodený zvyšok má ±~10 zobrazení nepresnosti —
+  na záver to nemá vplyv.)
+
+**Stále nevysvetlené.** Pozícia sa nezhoršila, zobrazení je rovnako,
+indexovanie je v poriadku, ručný zásah nie je, AI je vylúčená — a predsa od
+polovice novembra klikne menej ľudí, hlavne na počítači. Čo zostáva preveriť:
+ako výsledok vyzerá v SERP (titulok a popis z Yoastu) od prepnutia témy
+23. 9., a čo iné stojí nad ním.
+
+- ~~**Jerryho google účet nemá na property prístup.**~~ **Vybavené 26. 12. 2026.**
+- **V Search Console stále nie je odoslaná žiadna sitemapa** (0 z 0 v novej
+  property). Odoslať sa dá odteraz priamo — čaká na Jerryho pokyn.
