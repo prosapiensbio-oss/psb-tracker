@@ -45,6 +45,7 @@ import { klientiSCakajucouFakturou } from "./fakturaNaDalsi.server";
 import { citajDohodu } from "./dohodaBalicka";
 import { preneseneZPoznamky } from "./zostatokKokpitu";
 import { platbyBezBalicka } from "./platbyBezBalicka";
+import { chybajucePlatby, dvePlatbyVDen, porovnanieKlientov } from "./kontrolaPlatieb";
 
 const uid = () => crypto.randomUUID();
 
@@ -465,6 +466,29 @@ export async function loadData(DB: D1Database): Promise<PSBData> {
         dnesPraha(),
         new Map(viazaneZRiadkov(viazanePl.results || []).filter((x) => x.balicekId && x.platbaId).map((x) => [x.balicekId, x.platbaId] as const)),
       );
+      {
+        const porovnanie = {
+          balicky: (balickyK.results as any[]).map((r) => ({
+            klient: String(r.klient), nazov: String(r.nazov || ""), cena: r.cena_czk == null ? null : Number(r.cena_czk),
+            platnostOd: String(r.platnost_od || ""), zruseneAt: r.zrusene_at || null, poznamka: r.poznamka || null,
+          })),
+          platby: platbyKlientov.map((r) => ({
+            id: String(r.id || ""), klient: String(r.klient), datum: String(r.datum || ""), suma: Number(r.suma_czk) || 0,
+            zruseneAt: r.zrusene_at || null, sposob: String(r.sposob || ""), fioId: r.fio_id || null,
+          })),
+          ptPlatby: (payments.results as any[]).map((r) => ({ klient: String(r.client_name || ""), datum: String(r.date || ""), suma: Number(r.amount_czk) || 0 })),
+          historia: (data.historiaBalickov || []).map((h) => ({ klient: h.client, nazov: h.package, od: h.validFrom || "", cena: h.payment ?? null })),
+          dlhy: polozky,
+        };
+        data.chybajucePlatby = chybajucePlatby(porovnanie, data.anomalyAck);
+        data.dvePlatby = dvePlatbyVDen(porovnanie.platby, porovnanie.balicky, data.anomalyAck);
+        // Dopísaná chýbajúca platba patrí staršiemu balíčku, ktorý dlh už odpustil:
+        // kto spolu nezaplatil viac, než kúpil, platbu navyše nemá.
+        const vyrovnani = new Set(porovnanieKlientov(porovnanie).filter((x) => x.rozdiel >= 0).map((x) => normName(x.klient)));
+        // Dve platby v jeden deň majú vlastnú otázku; tá istá suma sa nehlási dvakrát.
+        for (const x of data.dvePlatby) vyrovnani.add(normName(x.klient));
+        data.platbyBezBalicka = data.platbyBezBalicka.filter((p) => !vyrovnani.has(normName(p.klient)));
+      }
       data.rozporyPtminder = rozporyPtminder;
       /**
        * PENIAZE: PRED ZVOLENÝM MESIACOM PTMINDER, OD NEHO KOKPIT.

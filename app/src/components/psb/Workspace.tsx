@@ -48,6 +48,8 @@ import { ZdravieKokpitu } from "./ZdravieKokpitu";
 import { KrokDopyty, KrokUzavierka, type KrokUzavierkyKarta, ZdrojeKlientov } from "./WorkspaceKroky";
 import { VytazenostTyzdna } from "./WorkspaceKroky";
 import { PoukazyKarta } from "./PoukazyKarta";
+import { NalezyMesiacaZoznam, PlatbyNesedia } from "./PlatbyNesedia";
+import { nalezyMesiaca } from "../../lib/psb/kontrolaMesiaca";
 import { jePoukazKlient, klientPoukazu, popisPoukazu, poukazPrePlatbu, poukazyNaVyber, spominaPoukaz } from "../../lib/psb/poukazy";
 import { AutomatickeBalicky, TyzdenKalendara, type Zvyraznenie, KrokPlatnost, KrokSms, NadpisSekcie, OtazkyPlatieb, ProfilKlienta, VsetkoVybavene } from "./WorkspaceKroky";
 import { bezAktivnehoBalicka, klucVybaveniaBezBalicka, treningyZObochZdrojov, vMinuseKlienta, type BezBalicka } from "../../lib/psb/bezBalicka";
@@ -1084,6 +1086,10 @@ export function Workspace({ clients, mena, ktoSom, data, kalUdalosti, buduceTren
     ? [1, 2].slice(0, Math.min(2, zive.length - 1)).map((o) => zive[(i + o) % zive.length])
     : [];
 
+  // Chýbajúca platba je Jerryho otázka; dve platby v jeden deň patria trénerovi klienta.
+  const chybajuce = trenerKroku === "Terezka" ? [] : data.chybajucePlatby || [];
+  const dvePlatby = (data.dvePlatby || []).filter((x) => !trenerKroku || (clients[x.klient]?.primaryTrainer || "Jerry") === trenerKroku);
+
   /** Otázky kroku Platby mimo sekcií — pýta sa ich obrazovka aj odznak na rade. */
   const otazkyKrokuPlatby = () => {
     const autoOtazok = balicky.filter((b) => b.id && !b.zrusene_at && /^automaticky/i.test(String(b.poznamka || ""))
@@ -1092,7 +1098,7 @@ export function Workspace({ clients, mena, ktoSom, data, kalUdalosti, buduceTren
     const platnostOtazok = platnost.filter((x) => !data.anomalyAck?.[`platnost|${x.meno}|${x.platnostDo}`]
       && (!trenerKroku || x.trener === trenerKroku)).length;
     const sumaOtazok = otazkyPlatieb(data.dlhy, data.anomalyAck).filter((o) => !trenerKroku || clients[o.klient]?.primaryTrainer === trenerKroku).length;
-    return { spolu: autoOtazok + platnostOtazok + sumaOtazok };
+    return { spolu: autoOtazok + platnostOtazok + sumaOtazok + chybajuce.length + dvePlatby.length };
   };
 
   /**
@@ -2171,6 +2177,16 @@ export function Workspace({ clients, mena, ktoSom, data, kalUdalosti, buduceTren
             const mk = mesiacUzavierky;
             const upozornenia = (register || []).filter((r) => r.key.includes(mk) && !r.acked && r.category !== "Zápis");
             return {
+              platbyHodiny: (
+                <NalezyMesiacaZoznam
+                  nalezy={nalezyMesiaca(mk, { clients, dlhy: data.dlhy, platbyBezBalicka: data.platbyBezBalicka, chybajucePlatby: data.chybajucePlatby, dvePlatby: data.dvePlatby, acks: data.anomalyAck || {} })}
+                  onKlient={naStol} onHotovo={poZapise}
+                  onPlatby={() => {
+                    const idx = zive.findIndex((x) => x.druh === "krok" && x.krok === "platby");
+                    if (idx >= 0) setI(idx);
+                  }}
+                />
+              ),
               // Mesačné kontroly uzatváraného mesiaca — krok uzávierky, nie
               // samostatná karta (Jerry, 9. 10. 2026).
               // Presunuté do Kontroly peňazí (24. 11. 2026) — tu len odkaz;
@@ -2294,6 +2310,14 @@ export function Workspace({ clients, mena, ktoSom, data, kalUdalosti, buduceTren
         <>
           <div style={{ padding: "6px 0 10px" }}><FioStiahnutie onZapisane={poZapise} /></div>
           <BtcPrijmyKarta polozky={btcPrijmy.polozky} chyba={btcPrijmy.chyba} mena={mena} onZapisane={poZapise} />
+          {/* Otázku druhého trénera karta neschová: preklik z uzávierky alebo z Dnes by inak nemal kam doviesť. */}
+          {trenerKroku === "Jerry" && (data.dvePlatby || []).length > dvePlatby.length && (
+            <button type="button" onClick={() => setKtoreVeci("vsetko")} style={{ alignSelf: "flex-start", padding: "4px 0", border: "none", background: "none", color: C.accentLight, fontSize: 12.5, cursor: "pointer", fontFamily: "inherit", textAlign: "left" }}>
+              Na odpoveď Terezky čaká: {(data.dvePlatby || []).filter((x) => !dvePlatby.includes(x)).map((x) => x.klient).join(", ")} (dve platby v jeden deň). Ukázať →
+            </button>
+          )}
+          <PlatbyNesedia chybajuce={chybajuce} dve={dvePlatby} onKlient={naStol} onHotovo={poZapise}
+            onFaktura={zive.some((x) => x.druh === "faktury") ? (f) => setPredvolbaFaktury(f) : undefined} />
           <OtazkyPlatieb dlhy={data.dlhy} acks={data.anomalyAck || {}} balicky={balicky} platby={vlastnePlatby} trener={trenerKroku} clients={clients} onOpravene={poZapise} onKlient={naStol} />
           {/* POUKAZY (návrh A, 13. 12. 2026) — predaj, prehľad, uplatnenie. */}
           <PoukazyKarta poukazy={data.poukazy || []} mena={mena} onZmena={poZapise} uzke={uzke}

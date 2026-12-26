@@ -3,6 +3,8 @@
 import { jeTestPostury, nechceHovor } from "./dopytTestPostury";
 import { KOKPIT_OD } from "./sedeniaZKalendara";
 import { kontrolaHodin, nesedia } from "./kontrolaHodin";
+import { konceBalickov } from "./kontrolaMesiaca";
+import { vetaChybajucej } from "./kontrolaPlatieb";
 import { vynosHodiny } from "./vynosHodiny";
 import { trenerSlubu } from "./otazkyMesiaca";
 import { klucNezaplateneho, treningyBezBalicka, ukoncenyBalicekKlienta, zostatokBezPtmindera, zostatokKokpitu } from "./zostatokKokpitu";
@@ -199,6 +201,8 @@ export type ClientAgg = {
   packageNadRamec?: number;
   /** Kniha hodín od 1. 12. 2026: zaplatené = odtrénované (`kontrolaHodin.ts`). */
   kontrolaHodin?: import("./kontrolaHodin").KontrolaHodin | null;
+  /** Balíčky skončené od 1. 12. 2026: koľko hodín ostalo a koľko sa zapísalo ďalej (`kontrolaMesiaca.ts`). */
+  konceBalickov?: import("./kontrolaMesiaca").KoniecBalicka[];
   /** Zaplatené Kč ÷ kúpené hodiny od 1. 10. 2026 (`vynosHodiny.ts`); null = nie je z čoho. */
   vynosHodiny?: number | null;
   /**
@@ -829,6 +833,7 @@ export function deriveClients(
        */
       c.vynosHodiny = vynosHodiny(data.balickyKokpit, c.name, nezaplateneBalicky, zdarmaDni);
       c.kontrolaHodin = kontrolaHodin(data.balickyKokpit, c.name, c.sessions.map((x) => ({ client: c.name, date: x.date, duration: x.duration })), dnesPack, zdarmaDni, nezaplateneBalicky);
+      c.konceBalickov = konceBalickov(data.balickyKokpit, c.name, c.sessions.map((x) => ({ client: c.name, date: x.date, duration: x.duration })), dnesPack, zdarmaDni, nezaplateneBalicky);
     }
 
     /**
@@ -3584,13 +3589,29 @@ export function deriveRegister(
   }
 
   /**
+   * KLIENTOVI CHÝBA PLATBA, DVE PLATBY V JEDEN DEŇ (26. 12. 2026,
+   * `kontrolaPlatieb.ts`). Preklik vedie do Platieb a balíčkov, kde stoja
+   * balíčky a platby vedľa seba. Dve platby rieši tréner klienta: vie, čo dostal.
+   */
+  for (const x of data.chybajucePlatby || []) {
+    add(x.kluc, "Anomália", "orange", `${x.klient} — chýba platba`,
+      `${x.klient}: ${vetaChybajucej(x)}. Rozpis je v Platbách a balíčkoch.`,
+      18, "workspace|platby", "chybaplatba", { trener: "Jerry", oKom: x.klient });
+  }
+  for (const x of data.dvePlatby || []) {
+    add(x.kluc, "Anomália", "orange", `${x.klient} — dve platby v jeden deň`,
+      `${x.klient}: ${fmtDMY(x.datum)} je ručne zapísaných ${fmtCZK(x.rucna.suma)} a v zošite ${fmtCZK(x.zosit.suma)}. Koľko dal spolu? Odpovieš v Platbách a balíčkoch.`,
+      18, "workspace|platby", "dveplatby", { trener: clients[x.klient]?.primaryTrainer || "Jerry", oKom: x.klient });
+  }
+
+  /**
    * POUKAZ NIKTO NEUPLATNIL (13. 12. 2026, `poukazy.ts`). Mesiac pred koncom
    * platnosti — vtedy sa ešte dá kupujúcemu pripomenúť. Po konci (14 dní)
    * sa pýta, či prepadol. Peniaze sú Jerryho; meno kupujúceho je v texte.
    */
   for (const k of koncia(data.poukazy || [], dnesPraha())) {
     const kedy = fmtDMY(k.platiDo);
-    add(k.kluc, "Rozhodnutie", k.dni < 0 ? "orange" : "blue",
+    add(k.kluc, "Anomália", k.dni < 0 ? "orange" : "blue",
       `${k.kupujuci} — poukaz ${k.cislo} nikto neuplatnil`,
       k.dni >= 0
         ? `${k.kupujuci}: poukaz ${k.cislo} (${popisPoukazu(k)}) zatiaľ nikto neuplatnil a platí do ${kedy}. Pripomeň to kupujúcemu.`

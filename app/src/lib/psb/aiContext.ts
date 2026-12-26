@@ -4,6 +4,7 @@
 // the alerts. Where a card recomputes something (zones, weekly hours, capacity
 // util, top KPIs), we mirror that exact logic below rather than reuse a
 // deprecated field (e.g. capacity.effHours is reference-only, NOT what the card shows).
+import { vetaChybajucej } from "./kontrolaPlatieb";
 import { platbyNaZaplatenie, stavPlatieb, type StavPlatby } from "./platbyMesiaca";
 import { ROCNE_PLATBY, rocneNaZaplatenie } from "./rocnePlatby";
 import { nechceHovor } from "./dopytTestPostury";
@@ -1208,6 +1209,8 @@ export function buildAiContext(
       zoznam: (data.poukazy || []).map((p) => ({ cislo: p.cislo, kupujuci: p.kupujuci, naCo: p.naCo, cena: p.cena, sposob: p.sposob, faktura: p.faktura || null, predane: p.predane, platiDo: p.platiDo, stav: p.stav, zaplatene: p.zaplatene, uplatnil: p.uplatnene?.klient || null, poznamka: p.poznamka || null })),
     },
     platbyBezBalicka: { poznamka: "PREČÍTAJ, NEPOČÍTAJ. Platby od 1. 12. 2026 staršie než 14 dní, na ktoré niet balíčka. Opačný smer (balíček bez platby) je dlh.", klienti: data.platbyBezBalicka || [] },
+    chybajucePlatby: { poznamka: "PREČÍTAJ, NEPOČÍTAJ. Klienti, ktorí od 1. 6. 2026 kúpili viac, než zaplatili, a zoznam dlhov o tom nevie. Je to otázka na overenie (platba mohla prísť v hotovosti), NIE potvrdený dlh. K dlhom to nepripočítavaj. Rieši sa vo Workspace → Platby a balíčky.", klienti: (data.chybajucePlatby || []).map((x) => ({ meno: x.klient, chyba: x.chyba, veta: vetaChybajucej(x) })) },
+    dvePlatbyVJedenDen: { poznamka: "Ručne zapísaná hotovosť a riadok zošita toho istého klienta v jeden deň. Kým tréner neodpovie, koľko klient dal, môže byť tržba započítaná dvakrát.", klienti: (data.dvePlatby || []).map((x) => ({ meno: x.klient, datum: x.datum, rucne: x.rucna.suma, zosit: x.zosit.suma })) },
     hodinyNesedia: {
       poznamka: "PREČÍTAJ, NEPOČÍTAJ. Od 1. 12. 2026 platí kontrola: zaplatené hodiny = odtrénované hodiny. Stav k 30. 11. 2026 sa prijal ako správny (staršie rozdiely sa zámerne neriešia; netvrď, kto a koľko mal nezaplatené). Tu sú len klienti, ktorým od 1. 12. karta ukazuje viac hodín, než zaplatili mínus odtrénovali. Prázdny zoznam = všetko sedí.",
       klienti: clientList

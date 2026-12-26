@@ -244,6 +244,10 @@ export type PSBData = {
   naDalsiZaplatene?: string[];
   /** Platby od 1. 12. 2026 staršie než 14 dní, na ktoré niet balíčka (`platbyBezBalicka.ts`). */
   platbyBezBalicka?: import("./platbyBezBalicka").PlatbaBezBalicka[];
+  /** Klient kúpil viac, než zaplatil, a dlh o tom nevie (`kontrolaPlatieb.ts`). */
+  chybajucePlatby?: import("./kontrolaPlatieb").ChybajucaPlatba[];
+  /** Ručná platba a riadok zošita toho istého klienta v jeden deň. */
+  dvePlatby?: import("./kontrolaPlatieb").DvePlatby[];
   /** Predané poukazy so stavom (`poukazy.ts`, 13. 12. 2026). */
   poukazy?: import("./poukazy").PoukazSoStavom[];
   nezaplateneKokpit?: { klient: string; den: string; cena: number; nazov: string; doplatit?: number }[];

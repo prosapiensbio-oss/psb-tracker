@@ -9,6 +9,7 @@
  *
  * Telá sú presunuté doslova. Názov funkcie = názov pôvodnej premennej + Z.
  */
+import { KONTROLA_MESIACA_OD, NAZOV_NALEZU, nalezyMesiaca } from "./kontrolaMesiaca";
 import { chybajuOdpovede, nazovOdpovede, predoslyMesiac } from "./otazkyMesiaca";
 import { zruseneZaMesiac } from "./zruseneTreningy";
 import { mzdoveHodiny } from "./mzdoveHodiny";
@@ -712,6 +713,24 @@ export function krokyZamkuZ(v: Pick<StavAppky, "bankaNaPotvrdenie" | "bankaPohyb
         })(),
         tab: "workspace",
         sub: "kontroly",
+      },
+      {
+        // Platby a hodiny (Jerry, 26. 12. 2026) — pravidlá v `kontrolaMesiaca.ts`.
+        id: "platbyHodiny",
+        label: "Platby a hodiny",
+        ...(() => {
+          const n = nalezyMesiaca(mk, { clients, dlhy: data.dlhy, platbyBezBalicka: data.platbyBezBalicka, chybajucePlatby: data.chybajucePlatby, dvePlatby: data.dvePlatby, acks: data.anomalyAck || {} });
+          const druhy = (Object.keys(NAZOV_NALEZU) as (keyof typeof NAZOV_NALEZU)[])
+            .map((d) => ({ d, mena: [...new Set(n.filter((x) => x.druh === d).map((x) => x.klient))] })).filter((x) => x.mena.length);
+          return {
+            hotovo: n.length === 0,
+            detail: mk < KONTROLA_MESIACA_OD ? "kontroluje sa od decembra 2026"
+              : n.length ? druhy.map((x) => `${NAZOV_NALEZU[x.d].toLowerCase()}: ${x.mena.join(", ")}`).join(" · ")
+                : "každý balíček má platbu a hodiny sedia",
+          };
+        })(),
+        tab: "workspace",
+        sub: "platby",
       },
       {
         // Alza a nákupy bitcoinom (Jerry, 9. 10. 2026): faktúry nahrané,
