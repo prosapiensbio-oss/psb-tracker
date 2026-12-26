@@ -1177,3 +1177,47 @@ Ručné zásahy (Manual actions) nemá Search Console v API vôbec. Dáta ich
 vylučujú — pozícia sa zlepšila a zobrazenia stúpli, čo pri ručnom zásahu
 nenastáva — ale potvrdiť sa to dá len v rozhraní:
 `https://search.google.com/search-console/manual-actions?resource_id=https%3A%2F%2Fwww.prosapiens.cz%2F`
+
+### Kontrola o mesiac — 26. 12. 2026
+
+Overovacia poznámka z 2. 12. znela: „ak sa december vráti k 200+ klikom, bol
+to jednorazový výkyv alebo oneskorenie dát; ak pokles pokračuje, treba sa
+pozrieť do Search Console priamo."
+
+**Nočný sťah beží.** `automaty` má 24 behov `google-stah` od 3. 12. do 26. 12.,
+**24 úspešných, ani jeden zlyhaný**, zakaždým o 4:35–4:36 UTC. Dáta
+v `gsc_mesiace` sú obnovené 26. 12. o 4:35. Tá časť je vybavená.
+
+**December sa k 200+ NEVRÁTIL.** Google má dáta po 24. 12.: **144 klikov /
+7 346 zobrazení za 24 dní** = 6,0 klikov a 306 zobrazení denne, teda
+**~186 klikov a ~9 489 zobrazení na celý mesiac** — prakticky to isté ako
+november (185 / 10 410). CTR 1,96 % proti novembrovým 1,78 % a proti
+2,31–2,96 % od marca do októbra. Ø pozícia drží 5,3–6,2.
+
+Čiže: **nebol to jednorazový výkyv ani oneskorenie dát.** Pokles klikov pri
+stabilných zobrazeniach trvá tretí mesiac.
+
+Čo k tomu december pridal nové:
+
+- **Stratu nesie POČÍTAČ, nie telefón.** V rovnakom okne 1.–24.:
+  desktop 68 klikov / 2 649 zobrazení = 2,57 % (september) →
+  42 / 3 134 = 1,34 % (november) → **39 / 2 958 = 1,32 % (december)** —
+  zobrazení pribudlo, klikov ubudlo o 43 %. Mobil klesol len mierne
+  (2,89 % → 2,16 % → 2,36 %). Rozdiel je ~4 smerodajné odchýlky, takže to
+  nie je šum.
+- **Vianočný chvost je sezóna, nie prepad.** Od 18. 12. padli zobrazenia
+  z ~350 na ~200 denne. Do 17. 12. bol december na 6,8 klika denne
+  (115 / 5 811, CTR 1,98 %) — aj tak pod 200+.
+- **Medziročne je to stále rast.** December 2025: 155 klikov / 6 281
+  zobrazení. December 2026: ~186 / ~9 489.
+- **Technická príčina znova vylúčená.** `web_kontroly` má za 1.–26. 12.
+  355 riadkov `ok` a 61 `varovanie` (tiché formuláre cez sviatky, pozastavené
+  reklamy) — **ani jedna `chyba`**.
+
+**Neoznačené za vyriešené.** Príčina poklesu CTR je stále neznáma; jediné,
+čo sa z API nedá zistiť, je Výkon → Vzhľad vo vyhľadávaní (AI Overviews),
+a to blokuje bod nižšie — Jerryho účet nemá na property prístup. Najrýchlejšia
+cesta: pridať si `https://www.prosapiens.cz/` ako vlastnú property v Search
+Console a overiť ju cez Google Analytics alebo TXT záznam v DNS na
+Websupporte. Na webe nie je ani overovacia meta značka, ani výstup Site Kitu,
+takže cez plugin to nepôjde.
