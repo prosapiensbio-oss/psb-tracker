@@ -79,6 +79,34 @@ describe("čo čaká na potvrdenie", () => {
   });
 });
 
+describe("tá istá platba druhýkrát (Vopalenský 10/2026)", () => {
+  const prva = { klient: "Tomáš Vopalenský", datum: "2026-10-23", czk: 7297, sats: 417553 };
+  const druha = { klient: "Tomáš Vopalenský", datum: "2026-10-26", czk: 7285, sats: 417553, prevod: true };
+  const zaklad = { bezMena: [], faktury: [], skryte: [], odDna: "2026-10-01", zapisane: ["btc:2026-10-23|Tomáš Vopalenský|417553"] };
+
+  it("rovnaké satoshi v iný deň aj súbežný prevod varujú, platba sa neskryje", () => {
+    const p = btcNaPotvrdenie({ ...zaklad, kniha: [druha, prva] });
+    expect(p).toHaveLength(1);
+    expect(p[0].podozrenia).toEqual([{ druh: "prevod" }, { druh: "rovnake-sats", datum: "2026-10-23", klient: "Tomáš Vopalenský" }]);
+  });
+  it("nájde ju aj pri inom zápise mena a bez údaja o prevode zo staršej knihy", () => {
+    const p = btcNaPotvrdenie({ ...zaklad, kniha: [{ ...druha, klient: "Tomas Vopalensky", prevod: undefined }, prva] });
+    expect(p[0].podozrenia.map((x) => x.druh)).toEqual(["rovnake-sats"]);
+  });
+  it("riadok bez mena sa porovná so všetkými klientmi", () => {
+    const p = btcNaPotvrdenie({ ...zaklad, kniha: [prva], bezMena: [{ id: 381, datum: "2026-10-26", sats: 417553, czk: 7285, poznamka: "" }] });
+    expect(p[0].podozrenia).toEqual([{ druh: "rovnake-sats", datum: "2026-10-23", klient: "Tomáš Vopalenský" }]);
+  });
+  it("bežná platba, iná suma ani rovnaký diel iného klienta nevarujú", () => {
+    const kniha = [
+      { klient: "Anna Kadličkova", datum: "2026-11-02", czk: 7302, sats: 437976 },
+      { klient: "Jakub Kaňovský", datum: "2026-11-03", czk: 7302, sats: 437976 },
+      { klient: "Tomáš Vopalenský", datum: "2026-11-05", czk: 7300, sats: 417554 }, prva,
+    ];
+    expect(btcNaPotvrdenie({ ...zaklad, kniha }).map((x) => x.podozrenia)).toEqual([[], [], []]);
+  });
+});
+
 describe("pomôcky", () => {
   it("id faktúry je koniec overovacej adresy", () => {
     expect(idFaktury("https://lnurl.blink.sv/verify/abc123")).toBe("abc123");

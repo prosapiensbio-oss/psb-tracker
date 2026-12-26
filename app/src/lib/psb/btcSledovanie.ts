@@ -17,8 +17,9 @@ import { czkZaPolozky, type PolozkaPlatby } from "./platiZa";
 
 export type DielFaktury = { klient: string; czk: number };
 export type LnFaktura = { id: string; klient: string; rozpis: DielFaktury[]; czk: number; sats: number; vytvorena: string; zaplatenaAt: string | null };
-export type BtcBezMena = { id: number; datum: string; sats: number; czk: number | null; poznamka: string };
-export type BtcZKnihy = { klient: string | null; datum: string; czk: number | null; sats?: number };
+/** `prevod`: kniha má v tej istej chvíli prevod rovnakej sumy medzi peňaženkami. */
+export type BtcBezMena = { id: number; datum: string; sats: number; czk: number | null; poznamka: string; prevod?: boolean };
+export type BtcZKnihy = { klient: string | null; datum: string; czk: number | null; sats?: number; prevod?: boolean };
 export type DielPlatby = { klient: string; suma: number };
 
 /** Koľko z odkazu patrí komu, každý svojou zľavou. Súčet sedí s `czkZaPolozky`. */
@@ -109,7 +110,31 @@ export type BtcNaPotvrdenie = {
   idFaktury?: string;
   /** Faktúra z odkazu, o ktorej Blink povedal, že je zaplatená. */
   zFaktury: DielFaktury[] | null;
+  /** Prečo to možno nie je nová platba; prázdne = nič podozrivé. */
+  podozrenia: PodozrenieBtc[];
 };
+
+export type PodozrenieBtc = { druh: "prevod" } | { druh: "rovnake-sats"; datum: string; klient: string };
+
+/**
+ * TÁ ISTÁ PLATBA DRUHÝKRÁT (Vopalenský, 26. 12. 2026). Prevod z Blinku do Muunu
+ * z 26. 10. bol v knihe aj ako príjem, s rovnakými 417 553 sats ako platba
+ * z 23. 10. Kľúč nesie deň, takže ho Kokpit ponúkol ako novú platbu a potvrdila
+ * sa. Satoshi sa počítajú z kurzu, dve rovnaké sumy od jedného klienta v rôzne
+ * dni sú preto takmer vždy jedna platba. Len varuje, rozhoduje človek.
+ * Rovnaké diely rôznych klientov (delenie 50/50) podozrivé nie sú. Riadok bez
+ * mena sa porovná so všetkými, lebo klient sa ešte nevie.
+ */
+export function podozreniaPlatby(r: { klient: string | null; datum: string; sats: number; prevod?: boolean }, kniha: BtcZKnihy[]): PodozrenieBtc[] {
+  const out: PodozrenieBtc[] = r.prevod ? [{ druh: "prevod" }] : [];
+  const den = r.datum.slice(0, 10);
+  const ina = kniha
+    .filter((x) => !!x.klient && Math.round(Number(x.sats) || 0) === r.sats && String(x.datum).slice(0, 10) !== den
+      && (!r.klient || normName(x.klient) === normName(r.klient)))
+    .sort((a, b) => dniMedzi(a.datum, den) - dniMedzi(b.datum, den))[0];
+  if (ina) out.push({ druh: "rovnake-sats", datum: ina.datum.slice(0, 10), klient: ina.klient as string });
+  return out;
+}
 
 /**
  * Čo ešte nie je zapísané. Riadok knihy je vybavený, keď má platbu s tým istým
@@ -145,18 +170,18 @@ export function btcNaPotvrdenie(v: {
     const z = riadok({ klient: b.klient, datum, sats });
     if (z) pokryte.add(z.f.id);
     if (knihaKluce.has(`${datum}|${sats}`) || (z && potvrdena(z.f))) continue;
-    out.push({ kluc: `btc:${datum}|${b.klient.trim()}|${sats}`, zdroj: "kniha", datum, sats, czk: b.czk === null ? null : Math.round(Number(b.czk)), poznamka: "", klientKnihy: b.klient.trim(), zFaktury: z?.diely || null, idFaktury: z?.f.id });
+    out.push({ kluc: `btc:${datum}|${b.klient.trim()}|${sats}`, zdroj: "kniha", datum, sats, czk: b.czk === null ? null : Math.round(Number(b.czk)), poznamka: "", klientKnihy: b.klient.trim(), zFaktury: z?.diely || null, idFaktury: z?.f.id, podozrenia: podozreniaPlatby({ klient: b.klient, datum, sats, prevod: b.prevod }, v.kniha) });
   }
   for (const b of v.bezMena) {
     if (b.datum < v.odDna || !(b.sats > 0)) continue;
     const z = riadok({ klient: null, datum: b.datum, sats: b.sats });
     if (z) pokryte.add(z.f.id);
     if (z && potvrdena(z.f)) continue;
-    out.push({ kluc: `btc:kniha:${b.id}`, zdroj: "bez-mena", datum: b.datum, sats: b.sats, czk: b.czk, poznamka: b.poznamka, idKnihy: b.id, zFaktury: z?.diely || null, idFaktury: z?.f.id });
+    out.push({ kluc: `btc:kniha:${b.id}`, zdroj: "bez-mena", datum: b.datum, sats: b.sats, czk: b.czk, poznamka: b.poznamka, idKnihy: b.id, zFaktury: z?.diely || null, idFaktury: z?.f.id, podozrenia: podozreniaPlatby({ klient: null, datum: b.datum, sats: b.sats, prevod: b.prevod }, v.kniha) });
   }
   for (const f of v.faktury) {
     if (!f.zaplatenaAt || pokryte.has(f.id) || potvrdena(f)) continue;
-    out.push({ kluc: `btc:ln:${f.id}`, zdroj: "faktura", datum: f.zaplatenaAt.slice(0, 10), sats: f.sats, czk: f.czk, poznamka: "", idFaktury: f.id, zFaktury: f.rozpis });
+    out.push({ kluc: `btc:ln:${f.id}`, zdroj: "faktura", datum: f.zaplatenaAt.slice(0, 10), sats: f.sats, czk: f.czk, poznamka: "", idFaktury: f.id, zFaktury: f.rozpis, podozrenia: [] });
   }
   return out.filter((p) => !v.skryte.includes(p.kluc)).sort((a, b) => b.datum.localeCompare(a.datum));
 }

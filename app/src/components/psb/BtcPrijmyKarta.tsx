@@ -62,6 +62,7 @@ function Riadok({ p, mena, onZapisane }: { p: PolozkaBtc; mena: string[]; onZapi
   const [chyba, setChyba] = useState("");
   const vyber = (nove: DielPlatby[]) => setDiely(nove.map((d) => ({ klient: d.klient, suma: String(d.suma) })));
   const uprav = (i: number, zmena: Partial<{ klient: string; suma: string }>) => setDiely((s) => s.map((d, j) => (j === i ? { ...d, ...zmena } : d)));
+  const podozrive = p.podozrenia.length > 0;
   const pripravene = diely.every((d) => mena.includes(d.klient.trim()) && Number(d.suma) > 0);
 
   const zapis = async (telo: Record<string, unknown>) => {
@@ -88,6 +89,19 @@ function Riadok({ p, mena, onZapisane }: { p: PolozkaBtc; mena: string[]; onZapi
         <b>{p.sats.toLocaleString("cs-CZ")} sats</b>
         <span style={{ color: C.textMuted }}> · {fmtDMY(p.datum)}{p.zdroj !== "faktura" && p.czk ? ` · kurzom ${fmtCZK(p.czk)}` : ""}{p.klientKnihy ? ` · v knihe ${p.klientKnihy}` : ""}{p.poznamka ? ` · ${p.poznamka}` : ""}</span>
       </div>
+      {podozrive && (
+        <div role="alert" style={{ margin: "6px 0", padding: "7px 10px", borderRadius: 8, border: `1px solid ${mix(C.red, 45)}`, background: mix(C.red, 8), fontSize: 12, color: C.text }}>
+          <b style={{ color: C.red }}>Toto možno nie je nová platba.</b>
+          {p.podozrenia.map((x) => (
+            <div key={x.druh} style={{ marginTop: 2 }}>
+              {x.druh === "prevod"
+                ? "V tej istej chvíli je v knihe prevod rovnakej sumy medzi tvojimi peňaženkami."
+                : `${x.klient} má v knihe presne rovnaký počet sats aj z ${fmtDMY(x.datum)}.`}
+            </div>
+          ))}
+          <div style={{ marginTop: 2, color: C.textMuted }}>Pozri v peňaženke, či v ten deň naozaj prišla platba.</div>
+        </div>
+      )}
       {p.zdroj === "faktura" && <div style={{ fontSize: 11.5, color: C.green, marginTop: 2 }}>Blink hlási zaplatenú faktúru z odkazu.</div>}
       {p.zOdkazu && <div style={{ fontSize: 11.5, color: C.green, marginTop: 2 }}>Predvyplnená suma je z odkazu v SMS.</div>}
       {!p.zOdkazu && !!p.diely.length && <div style={{ fontSize: 11.5, color: C.orange, marginTop: 2 }}>Odkaz v SMS túto sumu nepýta, predvyplnené je to, čo prišlo. Skontroluj ju.</div>}
@@ -113,11 +127,11 @@ function Riadok({ p, mena, onZapisane }: { p: PolozkaBtc; mena: string[]; onZapi
         <button disabled={pracujem || !pripravene} onClick={() => void zapis({
           akcia: "btc-potvrd", zdroj: p.zdroj, datum: p.datum, sats: p.sats, czk: p.czk, klientKnihy: p.klientKnihy, idKnihy: p.idKnihy, idFaktury: p.idFaktury,
           diely: diely.map((d) => ({ klient: d.klient.trim(), suma: Number(d.suma) })),
-        })} style={tlacidlo(true, !pracujem && pripravene)}>
-          {pracujem ? "…" : "Priradiť"}
+        })} style={tlacidlo(!podozrive, !pracujem && pripravene)}>
+          {pracujem ? "…" : podozrive ? "Je to nová platba, priradiť" : "Priradiť"}
         </button>
         <button onClick={() => setDiely((s) => [...s, { klient: "", suma: "" }])} style={tlacidlo(false)}>+ ďalší klient</button>
-        <button disabled={pracujem} onClick={() => void zapis({ akcia: "btc-skry", kluc: p.kluc })} title="Napríklad duplicitný riadok. V knihe ostane, ako je." style={tlacidlo(false)}>Nie je platba klienta</button>
+        <button disabled={pracujem} onClick={() => void zapis({ akcia: "btc-skry", kluc: p.kluc })} title="Napríklad duplicitný riadok. V knihe ostane, ako je." style={tlacidlo(podozrive, !pracujem)}>Nie je platba klienta</button>
       </div>
       {chyba && <div style={{ marginTop: 6, fontSize: 12, color: C.red }}>{chyba}</div>}
     </div>
