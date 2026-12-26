@@ -2574,7 +2574,7 @@ export function deriveAnomalies(
      * Kľúč nesie deň konca platnosti: nové členstvo = nová otázka, ale to
      * isté sa nepýta každý deň znova.
      */
-    for (const x of zostavaPoPlatnosti([c], dnesISO)) {
+    for (const x of zostavaPoPlatnosti([c], dnesISO, kal && [...(kal.udalosti || []), ...(kal.buduce || [])], terazPraha(now))) {
       // VEK: dva týždne po konci platnosti otázka do notifikácií nepatrí —
       // Sofia Resnerová svietila 26 dní po termíne, hoci medzitým začal nový
       // balíček (9. 10. 2026). Rozhodnutie čaká ďalej vo Workspace → Platby.

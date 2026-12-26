@@ -1,4 +1,5 @@
-import { dnesPraha } from "./cas";
+import { dnesPraha, terazPraha } from "./cas";
+import { normName } from "./format";
 import { jePredplatne } from "./nazvyProduktov";
 
 /** Hodiny prenesené zo skončeného předplatného (najviac 2) — nie je to predaj. */
@@ -55,19 +56,63 @@ export type ZostavaPoPlatnosti = {
   predplatne: boolean;
   /** Koľko hodín sa smie preniesť; 0 pri balíčku (presun sa neponúka). */
   presunHodin: number;
+  /** Hodiny, ktoré si do konca platnosti ešte odtrénuje podľa kalendára — v `hodin` už nie sú. */
+  objednane: number;
+};
+
+/** Udalosť z kalendára; polia navyše nesie len plné okno udalostí. */
+export type ObjednanyTrening = {
+  klient: string | null;
+  zaciatok: string;
+  koniec?: string | null;
+  typ?: string | null;
+  zmizlaAt?: string | null;
+  zmizla_at?: string | null;
 };
 
 const den = (s: string) => (s || "").slice(0, 10);
 const dniMedzi = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
 
 /**
+ * KOĽKO HODÍN SI EŠTE ODTRÉNUJE DO KONCA PLATNOSTI.
+ *
+ * Tomáš Vopalenský, 20. 12. 2026: v balíčku mal 1 h, platnosť do 23. 12.
+ * a tréning objednaný na 22. 12. Upozornenie o termíne nevedelo a ponúklo
+ * hodinu doplniť — na druhý deň ju odtrénoval z balíčka a doplnenie mu
+ * ostalo navyše. To isté Lenka Divinová a Albert Matl.
+ *
+ * Tréning, ktorý už začal, má karta klienta odpočítaný, preto sa berú len
+ * termíny po tejto chvíli. Ten istý termín príde aj z okna udalostí, aj
+ * z radu objednaných — ráta sa raz.
+ */
+function objednaneHodiny(meno: string, doDna: string, planovane: ObjednanyTrening[], teraz: string): number {
+  const k = normName(meno);
+  const hodiny = new Map<string, number>();
+  for (const u of planovane) {
+    if (!u.klient || u.zmizlaAt || u.zmizla_at) continue;
+    if (u.typ && u.typ !== "trening" && u.typ !== "uvodny") continue;
+    const kedy = u.zaciatok.slice(0, 16);
+    if (kedy <= teraz || den(kedy) > doDna || normName(u.klient) !== k) continue;
+    const min = u.koniec ? (Date.parse(u.koniec) - Date.parse(u.zaciatok)) / 60000 : 60;
+    hodiny.set(kedy, Math.max(hodiny.get(kedy) || 0, min > 0 && min <= 240 ? min / 60 : 1));
+  }
+  return [...hodiny.values()].reduce((a, h) => a + h, 0);
+}
+
+/**
  * Komu skončila (alebo do pár dní skončí) platnosť a ešte mu zostávajú hodiny.
  *
  * Neaktívny klient sa nehlási: jeho hodiny sú vec, ktorú netreba riešiť dnes.
+ *
+ * `planovane` = termíny z kalendára; hlási sa len zvyšok po nich. Prázdny
+ * zoznam znamená, že kalendár ešte nedobehol — vtedy sa pred koncom platnosti
+ * mlčí, lebo číslo by mohlo byť o objednaný tréning vyššie.
  */
 export function zostavaPoPlatnosti(
   clients: KlientPlatnost[],
   dnes: string = dnesPraha(),
+  planovane?: ObjednanyTrening[],
+  teraz: string = terazPraha(),
 ): ZostavaPoPlatnosti[] {
   const out: ZostavaPoPlatnosti[] = [];
   for (const c of clients) {
@@ -76,6 +121,10 @@ export function zostavaPoPlatnosti(
     if (!doDna || c.packageRemaining <= 0) continue;
     const dni = dniMedzi(doDna, dnes);
     if (dni < -VOPRED_DNI) continue;
+    if (dni <= 0 && planovane && !planovane.length) continue;
+    const objednane = dni <= 0 && planovane ? objednaneHodiny(c.name, doDna, planovane, teraz) : 0;
+    const hodin = Math.round((c.packageRemaining - objednane) * 100) / 100;
+    if (hodin <= 0) continue;
     const predplatne = c.clientType === "6M Predplatné" || jePredplatne(c.membership);
     // PODĽA ZMLUVY (Jerry, 30. 11. 2026): nevyčerpané hodiny předplatného
     // prepadajú, okrem schválenej výnimky (choroba, dovolenka — čl. 4.5, 4.8).
@@ -85,11 +134,12 @@ export function zostavaPoPlatnosti(
       meno: c.name,
       trener: c.primaryTrainer,
       membership: c.membership,
-      hodin: c.packageRemaining,
+      hodin,
       platnostDo: doDna,
       dni,
       predplatne,
-      presunHodin: predplatne ? Math.min(PRESUN_MAX_HODIN, c.packageRemaining) : 0,
+      presunHodin: predplatne ? Math.min(PRESUN_MAX_HODIN, hodin) : 0,
+      objednane,
     });
   }
   // Najviac hodín hore — tam je najviac čo stratiť. Pri zhode ten, komu to
@@ -109,7 +159,10 @@ export function vetaPlatnosti(x: ZostavaPoPlatnosti): string {
   const kedy = x.dni < 0
     ? `platnosť končí o ${-x.dni} ${-x.dni === 1 ? "deň" : -x.dni < 5 ? "dni" : "dní"}`
     : x.dni === 0 ? "platnosť skončila dnes" : `platnosť skončila pred ${x.dni} dňami`;
-  return `${x.meno}: ${kedy} (${x.membership}) a zostáva ${x.hodin} h.`;
+  const kolko = x.objednane
+    ? `po objednaných tréningoch (${x.objednane} h) zostane ${x.hodin} h`
+    : `zostáva ${x.hodin} h`;
+  return `${x.meno}: ${kedy} (${x.membership}) a ${kolko}.`;
 }
 
 /**

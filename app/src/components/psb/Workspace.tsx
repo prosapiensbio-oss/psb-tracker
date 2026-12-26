@@ -446,7 +446,10 @@ export function Workspace({ clients, mena, ktoSom, data, kalUdalosti, buduceTren
   useEffect(() => pocuvaj("klienti", () => { void nacitajAnamnezy(); }), [nacitajAnamnezy]);
 
   /** Komu končí platnosť a zostávajú hodiny — to isté, čo hlási notifikácia. */
-  const platnost = useMemo(() => zostavaPoPlatnosti(Object.values(clients)), [clients]);
+  const platnost = useMemo(
+    () => zostavaPoPlatnosti(Object.values(clients), undefined, [...(kalUdalosti || []), ...(buduceTreningy || [])]),
+    [clients, kalUdalosti, buduceTreningy],
+  );
 
   const karty = useMemo(() => {
     if (!zdroje) return [];

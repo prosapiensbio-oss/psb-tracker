@@ -691,6 +691,7 @@ export function KrokPlatnost({ polozky, acks, trener, onVybavene, onKlient }: {
                 }}>{nazovProduktu(x.membership)}</span>
                 <span style={{ fontSize: 11.5, color: x.dni >= 0 ? C.orange : C.textMuted, whiteSpace: "nowrap" }}>
                   {x.dni < 0 ? `končí ${fmtDMY(x.platnostDo)}` : `skončila ${fmtDMY(x.platnostDo)}`}
+                  {x.objednane ? ` · objednané ${x.objednane} h sú už odrátané` : ""}
                 </span>
               </span>
             </span>

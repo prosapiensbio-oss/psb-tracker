@@ -913,7 +913,7 @@ export function frontyZ(v: Pick<StavAppky, "balickyRiadky" | "buduceTreningy" | 
       kalUdalosti: (kalUdalosti || []) as never,
     };
     return {
-      platnost: zostavaPoPlatnosti(Object.values(clients)),
+      platnost: zostavaPoPlatnosti(Object.values(clients), undefined, [...(kalUdalosti || []), ...(buduceTreningy || [])]),
       bezBalicka: bezAktivnehoBalicka(
         Object.values(clients), evidencia, treningyZObochZdrojov(data.sessions, kalUdalosti || [], buduceTreningy), undefined,
         (meno) => vMinuseKlienta(meno, ZDROJ_OSI, clients[meno]?.packageTotal > 0 ? clients[meno].packageRemaining : null),

@@ -110,3 +110,48 @@ describe("moznostiPlatnosti", () => {
     expect(m[2].balicek).toMatchObject({ nazov: "Prenesené hodiny", hodiny: 2 });
   });
 });
+
+/** Tri skutočné prípady z 20. 12. 2026: hodina doplnená, hoci bola objednaná. */
+describe("objednané tréningy do konca platnosti", () => {
+  const TERAZ = "2026-12-20T15:30";
+  const DEN = "2026-12-20";
+  const vop = kl({ name: "Tomaš Vopalenský", packageRemaining: 1, packageValidTo: "2026-12-23" });
+  const t = (zaciatok: string, o: object = {}) => ({ klient: "Tomáš Vopalenský", zaciatok, typ: "trening", ...o });
+
+  it("poslednú hodinu si odtrénuje pred koncom — nehlási sa nič", () => {
+    expect(zostavaPoPlatnosti([vop], DEN, [t("2026-12-22T17:00")], TERAZ)).toHaveLength(0);
+  });
+
+  it("hlási sa len zvyšok po objednaných (Divinová: 2 h, jeden termín → 1 h)", () => {
+    const v = zostavaPoPlatnosti([{ ...vop, packageRemaining: 2 }], DEN, [t("2026-12-22T17:00")], TERAZ);
+    expect(v[0]).toMatchObject({ hodin: 1, objednane: 1 });
+    expect(vetaPlatnosti(v[0])).toContain("po objednaných tréningoch (1 h) zostane 1 h");
+  });
+
+  it("zrušený termín, cudzí klient, iný druh udalosti ani termín po platnosti sa neodráta", () => {
+    const ine = [
+      t("2026-12-22T17:00", { zmizlaAt: "2026-12-21" }), t("2026-12-22T18:00", { klient: "Albert Matl" }),
+      t("2026-12-22T19:00", { typ: "sukromne" }), t("2026-12-24T17:00"),
+    ];
+    expect(zostavaPoPlatnosti([vop], DEN, ine, TERAZ)[0]).toMatchObject({ hodin: 1, objednane: 0 });
+  });
+
+  it("tréning, ktorý už začal, karta odpočítala — druhýkrát sa neodráta", () => {
+    expect(zostavaPoPlatnosti([vop], DEN, [t("2026-12-20T15:00")], TERAZ)).toHaveLength(1);
+  });
+
+  it("v posledný deň platnosti sa ráta aj dnešný večerný tréning", () => {
+    expect(zostavaPoPlatnosti([vop], "2026-12-23", [t("2026-12-23T18:00")], "2026-12-23T09:00")).toHaveLength(0);
+  });
+
+  it("ten istý termín z dvoch radov sa ráta raz, deväťdesiat minút je hodina a pol", () => {
+    const v = zostavaPoPlatnosti([{ ...vop, packageRemaining: 3 }], DEN,
+      [t("2026-12-22T17:00", { koniec: "2026-12-22T18:30" }), { klient: "Tomaš Vopalenský", zaciatok: "2026-12-22T17:00" }], TERAZ);
+    expect(v[0]).toMatchObject({ hodin: 1.5, objednane: 1.5 });
+  });
+
+  it("kým kalendár nedobehol, pred koncom platnosti sa mlčí; po ňom sa hlási", () => {
+    expect(zostavaPoPlatnosti([vop], DEN, [], TERAZ)).toHaveLength(0);
+    expect(zostavaPoPlatnosti([vop], "2026-12-24", [], "2026-12-24T09:00")).toHaveLength(1);
+  });
+});
