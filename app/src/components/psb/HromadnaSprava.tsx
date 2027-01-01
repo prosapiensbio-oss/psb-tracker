@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { NahladTelefonu } from "./SmsKlientovi";
 import type { ClientAgg } from "../../lib/psb/compute";
 import { normName } from "../../lib/psb/format";
+import { prijemcoviaVinsa, rokVinsa, textVinsa } from "../../lib/psb/novorocnaSms";
 import { oznam } from "../../lib/psb/obnovaSignal";
 import { cisloPreBranu, dlzkaSpravy } from "../../lib/psb/sms";
 import { zlozHromadnuSms } from "../../lib/psb/smsSablony";
@@ -26,10 +27,13 @@ import { NAHLAD_DOTAZNIKA } from "../../lib/psb/dotaznik";
  * `{dotaznik}` (9. 10. 2026) nahradí až SERVER osobným odkazom na anonymný
  * dotazník — odkaz vzniká pri odoslaní a do auditu ide ako `sms-dotaznik`.
  * Filter „neodpovedali na dotazník" je na pripomienku po týždni.
+ *
+ * „Novoročná s číslami" (1. 1. 2027) má namiesto jedného textu správu pre
+ * každého zvlášť (`novorocnaSms.ts`) — všetky sú vidieť a dajú sa prepísať.
  */
 
 type Kontakt = { klient: string; telefon?: string };
-type Filter = "aktivni" | "pauza" | "vsetci" | "dotaznik";
+type Filter = "aktivni" | "pauza" | "vsetci" | "dotaznik" | "novorocna";
 
 const zlozText = zlozHromadnuSms;
 /** Dĺžka sa ráta s odkazom takej dĺžky, aký server naozaj vloží. */
@@ -49,7 +53,11 @@ export function HromadnaSprava({ clients, trener }: { clients: Record<string, Cl
   const [potvrd, setPotvrd] = useState(false);
   const [bezi, setBezi] = useState(false);
   const [stop, setStop] = useState(false);
-  const [vysledok, setVysledok] = useState<{ ok: string[]; zle: { meno: string; chyba: string }[] } | null>(null);
+  const [vysledok, setVysledok] = useState<{ ok: string[]; zle: { meno: string; chyba: string }[]; celkom: number } | null>(null);
+  /** Ručne prepísané novoročné správy — kto tu nie je, má text z `textVinsa`. */
+  const [prepisane, setPrepisane] = useState<Record<string, string>>({});
+  const rok = rokVinsa(new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Prague" }));
+  const novorocna = filter === "novorocna" && rok !== null;
   /** Náhľad stránky dotazníka — presne to, čo klient otvorí z odkazu. */
   const [nahladDotaznika, setNahladDotaznika] = useState(false);
 
@@ -82,13 +90,15 @@ export function HromadnaSprava({ clients, trener }: { clients: Record<string, Cl
   }, [kontakty]);
 
   /** Kto spadá do filtra — predvýber, ktorý sa dá ručne meniť. */
-  const vFiltri = useMemo(() => (filter === "dotaznik"
+  const vFiltri = useMemo(() => (filter === "novorocna"
+    ? (rok === null ? [] : prijemcoviaVinsa(clients, rok)).filter((m) => !lenMoji || !trener || clients[m]?.primaryTrainer === trener)
+    : filter === "dotaznik"
     ? (neodpovedali || []).filter((m) => !lenMoji || !trener || clients[m]?.primaryTrainer === trener)
     : Object.values(clients)
       .filter((c) => filter === "vsetci" || (filter === "pauza" ? c.status !== "Neaktívny" : c.status === "Aktívny" || c.status === "Sporadický"))
       .filter((c) => !lenMoji || !trener || c.primaryTrainer === trener)
       .map((c) => c.name))
-    .sort((a, b) => a.localeCompare(b, "sk")), [clients, filter, lenMoji, trener, neodpovedali]);
+    .sort((a, b) => a.localeCompare(b, "sk")), [clients, filter, lenMoji, trener, neodpovedali, rok]);
 
   // Zmena filtra = nový predvýber (len tí s číslom).
   useEffect(() => { setVybrani(null); setPotvrd(false); }, [filter, lenMoji]);
@@ -107,26 +117,33 @@ export function HromadnaSprava({ clients, trener }: { clients: Record<string, Cl
   const prijemcovia = [...vyber].filter((m) => cislo[m]);
   const bezCisla = vFiltri.filter((m) => !cislo[m]).length;
 
+  /** Čo klientovi naozaj odíde. */
+  const textPre = (m: string) => (novorocna ? prepisane[m] ?? textVinsa(clients, m, rok!) : zlozText(text, m));
+  const pocitaj = (m: string) => (novorocna ? textPre(m) : naPocitanie(text, m));
   const najdlhsi = prijemcovia.reduce((d, m) => Math.max(d, naPocitanie(text, m).length), naPocitanie(text, "").length);
   const ukazka = prijemcovia[0] ? naPocitanie(text, prijemcovia[0]) : text;
   const dlzka = dlzkaSpravy(prijemcovia.length ? prijemcovia.map((m) => naPocitanie(text, m)).sort((a, b) => b.length - a.length)[0] : naPocitanie(text, ""));
-  const spolu = prijemcovia.reduce((n, m) => n + dlzkaSpravy(naPocitanie(text, m)).sprav, 0);
+  const spolu = prijemcovia.reduce((n, m) => n + dlzkaSpravy(pocitaj(m)).sprav, 0);
+  const maText = novorocna ? prijemcovia.every((m) => textPre(m).trim()) : !!text.trim();
 
   const posli = async () => {
     setBezi(true); setStop(false);
     const ok: string[] = [];
     const zle: { meno: string; chyba: string }[] = [];
-    setVysledok({ ok, zle });
+    const celkom = prijemcovia.length;
+    setVysledok({ ok, zle, celkom });
     for (const m of prijemcovia) {
       // Zastavenie medzi správami — tá, čo už odišla, sa vziať nedá.
       if (stopRef.current) break;
       const r = await fetch("/api/sms", {
         method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ klient: m, telefon: cislo[m], text: zlozText(text, m), hromadna: true }),
+        body: JSON.stringify({ klient: m, telefon: cislo[m], text: textPre(m), hromadna: true }),
       }).then((x) => x.json()).catch(() => ({ ok: false, error: "spojenie zlyhalo" }));
       if (r?.ok) ok.push(m); else zle.push({ meno: m, chyba: String(r?.error || "neodišla") });
-      setVysledok({ ok: [...ok], zle: [...zle] });
+      setVysledok({ ok: [...ok], zle: [...zle], celkom });
     }
+    // Kto už správu má, vypadne z výberu — druhé kliknutie ju nepošle znova.
+    setVybrani(new Set(prijemcovia.filter((m) => !ok.includes(m))));
     setBezi(false); setPotvrd(false);
     oznam("klienti");
   };
@@ -152,6 +169,10 @@ export function HromadnaSprava({ clients, trener }: { clients: Record<string, Cl
         <button style={cip(filter === "vsetci")} onClick={() => setFilter("vsetci")}>Všetci</button>
         <button style={cip(filter === "dotaznik")} onClick={() => { setFilter("dotaznik"); setNeodpovedali(null); }}
           title="Kto dostal odkaz na dotazník a ešte neodpovedal — na jednu pripomienku po týždni">Neodpovedali na dotazník</button>
+        {rok !== null && (
+          <button style={cip(filter === "novorocna")} onClick={() => { setFilter("novorocna"); setLenMoji(false); }}
+            title="Vinš s počtom tréningov — každý má vlastný text, ktorý pred odoslaním vidíš a vieš upraviť">Novoročná s číslami</button>
+        )}
         {trener && (
           <label style={{ fontSize: 11.5, color: C.textMuted, display: "inline-flex", gap: 5, alignItems: "center", marginLeft: 6 }}>
             <input type="checkbox" checked={lenMoji} onChange={(e) => setLenMoji(e.target.checked)} /> len moji klienti ({trener})
@@ -182,7 +203,34 @@ export function HromadnaSprava({ clients, trener }: { clients: Record<string, Cl
         {!zoznam.length && <span style={{ fontSize: 12, color: C.textDim }}>Nikto.</span>}
       </div>
 
-      <div>
+      {novorocna && (
+        <div>
+          <div style={{ fontSize: 11.5, color: C.textDim, marginBottom: 6 }}>
+            Presne toto odíde. Text sa dá prepísať, ✕ človeka vynechá · spolu <b>{spolu} SMS</b>
+          </div>
+          <div style={{ maxHeight: 420, overflowY: "auto", display: "grid", gap: 8, border: `1px solid ${mix(C.border, 70)}`, borderRadius: 8, padding: 8 }}>
+            {prijemcovia.map((m) => {
+              const d = dlzkaSpravy(textPre(m));
+              return (
+                <div key={m}>
+                  <div style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 12, color: C.text, marginBottom: 3 }}>
+                    <b>{m}</b>
+                    <span style={{ fontSize: 11, color: d.sprav > 1 ? C.orange : C.textDim }}>{d.znakov} znakov · {d.sprav} SMS{d.unicode ? " (diakritika)" : ""}</span>
+                    <button disabled={bezi} onClick={() => prepni(m)} aria-label={`Vynechať ${m}`} title="vynechať"
+                      style={{ marginLeft: "auto", border: "none", background: "transparent", color: C.textMuted, cursor: "pointer", fontSize: 13, padding: "2px 8px" }}>✕</button>
+                  </div>
+                  <textarea value={textPre(m)} disabled={bezi} rows={3} aria-label={`Správa pre ${m}`}
+                    onChange={(e) => { const t = e.target.value; setPrepisane((p) => ({ ...p, [m]: t })); setPotvrd(false); }}
+                    style={{ ...pole, width: "100%", resize: "vertical" }} />
+                </div>
+              );
+            })}
+            {!prijemcovia.length && <span style={{ fontSize: 12, color: C.textDim }}>Nikto nie je vybraný.</span>}
+          </div>
+        </div>
+      )}
+
+      {!novorocna && <div>
         <div style={{ display: "flex", gap: 6, marginBottom: 6, flexWrap: "wrap" }}>
           <button style={cip(/\{dotaznik\}/i.test(text))} onClick={() => { setText((t) => (t.trim() ? (/\{dotaznik\}/i.test(t) ? t : `${t.trim()} {dotaznik}`) : TEXT_DOTAZNIKA)); setPotvrd(false); }}
             title="Každý klient dostane vlastný odkaz na anonymný dotazník — dá sa vyplniť raz">
@@ -216,15 +264,15 @@ export function HromadnaSprava({ clients, trener }: { clients: Record<string, Cl
             ukážka pre {prijemcovia[0]}: „{ukazka}“
           </div>
         )}
-      </div>
+      </div>}
 
       {!bezi && !potvrd && (
         <div>
-          <button disabled={!prijemcovia.length || !text.trim()} onClick={() => setPotvrd(true)}
+          <button disabled={!prijemcovia.length || !maText} onClick={() => setPotvrd(true)}
             style={{ padding: "7px 14px", borderRadius: 8, fontSize: 12.5, fontWeight: 700, fontFamily: "inherit",
-              cursor: prijemcovia.length && text.trim() ? "pointer" : "not-allowed",
-              border: `1px solid ${mix(C.green, 50)}`, background: prijemcovia.length && text.trim() ? mix(C.green, 12) : "transparent",
-              color: prijemcovia.length && text.trim() ? C.green : C.textDim }}>
+              cursor: prijemcovia.length && maText ? "pointer" : "not-allowed",
+              border: `1px solid ${mix(C.green, 50)}`, background: prijemcovia.length && maText ? mix(C.green, 12) : "transparent",
+              color: prijemcovia.length && maText ? C.green : C.textDim }}>
             Poslať {prijemcovia.length} {prijemcovia.length === 1 ? "klientovi" : "klientom"}
           </button>
         </div>
@@ -246,7 +294,7 @@ export function HromadnaSprava({ clients, trener }: { clients: Record<string, Cl
       )}
       {vysledok && (
         <div style={{ fontSize: 12.5, color: C.textMuted }}>
-          {bezi ? "Posielam… " : ""}odoslané <b style={{ color: C.green }}>{vysledok.ok.length}</b> z {prijemcovia.length}
+          {bezi ? "Posielam… " : ""}odoslané <b style={{ color: C.green }}>{vysledok.ok.length}</b> z {vysledok.celkom}
           {bezi && <button onClick={() => setStop(true)} style={{ marginLeft: 10, padding: "3px 10px", borderRadius: 7, fontSize: 11.5, cursor: "pointer", fontFamily: "inherit", border: `1px solid ${mix(C.red, 45)}`, background: "transparent", color: C.red }}>zastaviť</button>}
           {vysledok.zle.length > 0 && (
             <div style={{ color: C.red, marginTop: 4 }}>
