@@ -3403,3 +3403,9 @@ otvorená karta, a o SMS Gažovi tvrdil, že sa neevidujú (v audite stála od r
   (v stabilnom bloku promptu). Test zlyhá, keď kód zapíše akciu bez hesla.
   **`schemaDb.test.ts`** zlyhá, keď tabuľka z migrácií chýba v `SCHEMA_DB`
   (alebo vo VYNIMKY s dôvodom).
+
+## Náklad, ktorý skončil zámerne, a náklad bez termínu (1. 1. 2027)
+
+- **`ukoncene_naklady`** (`vzas_settings`, zoznam `{kategoria, ukonceneOd, dovod}`) hovorí kontrole nákladov, čo sa prestalo platiť rozhodnutím. Pridáva sa vo Workspace → Kontrola peňazí → „Náklad, ktorý sa už neplatí“. Prvý je PTminder od 2026-12.
+- **`variabilne.*` nemôže „nedoraziť“** ani klesnúť, nemá termín. Výrazne vyšší sa hlási ďalej.
+- **Kategória Alza pohybu v banke je zástupná.** Keď k platbe sedia faktúry, do P&L idú položky. Pomôcky v decembri hlásila kontrola správne ako nulu; zadanie z Jarvisa ich čítalo priamo z `fio_transactions` a videlo 3 141 Kč.

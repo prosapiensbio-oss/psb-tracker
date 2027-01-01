@@ -7,7 +7,7 @@
 // všimol sám 25. 10. a pýtal sa, prečo ho nikto neupozornil.
 import { describe, expect, it } from "bun:test";
 
-import { chybajuceNaklady, nesediSPravidlom, type PohybNaKontrolu } from "./kontrolaNakladov";
+import { chybajuceNaklady, citajUkoncene, nesediSPravidlom, type PohybNaKontrolu } from "./kontrolaNakladov";
 
 const NAJOM = "fixne.prevadzka.najom";
 
@@ -51,6 +51,35 @@ describe("chybajuceNaklady — náklad, ktorý vyskočil", () => {
   it("chýbajúci a klesnutý náklad sa hlási ďalej ako predtým", () => {
     const m = { "2026-05": { a: 10000, b: 10000 }, "2026-06": { a: 10000, b: 10000 }, "2026-07": { a: 10000, b: 10000 }, "2026-08": { b: 3000 } };
     expect(chybajuceNaklady(m, "2026-08").map((n) => n.druh).sort()).toEqual(["chyba", "kleslo"]);
+  });
+});
+
+describe("náklad, ktorý skončil zámerne, a náklad bez termínu (1. 1. 2027)", () => {
+  const PT = "fixne.apps.ptminder", POM = "variabilne.prevadzka2.pomocky";
+  // Skutočné čísla z banky a faktúr, august až december 2026.
+  const m = {
+    "2026-08": { [PT]: 2266, [NAJOM]: 29750, [POM]: 4000 }, "2026-09": { [PT]: 2265, [NAJOM]: 29750, [POM]: 2488 },
+    "2026-10": { [PT]: 2287, [NAJOM]: 29750, [POM]: 2416 }, "2026-11": { [PT]: 2279, [NAJOM]: 29750, [POM]: 1269 },
+    "2026-12": {}, "2027-01": {},
+  };
+  const ukoncene = citajUkoncene([{ kategoria: PT, ukonceneOd: "2026-12-01" }]);
+  const chybaju = (mk: string, u = ukoncene) => chybajuceNaklady(m, mk, 2000, u).map((n) => n.kategoria);
+
+  it("bez zápisu sa PTminder hlási, so zápisom mlčí aj ďalší mesiac; nájom sa hlási stále", () => {
+    expect(chybaju("2026-12", [])).toEqual([NAJOM, PT]);
+    expect(chybaju("2026-12")).toEqual([NAJOM]);
+    expect(chybaju("2027-01")).toEqual([NAJOM]);
+  });
+  it("pred dátumom ukončenia sa chýbajúca platba hlási", () => {
+    expect(chybaju("2026-12", [{ kategoria: PT, ukonceneOd: "2027-01" }])).toContain(PT);
+  });
+  it("pomôcky nemusia prísť každý mesiac, ale výrazne vyššie sa ohlásia", () => {
+    expect(chybaju("2026-12", [])).not.toContain(POM);
+    expect(chybajuceNaklady({ ...m, "2026-12": { [POM]: 9000 } }, "2026-12").map((n) => n.kluc)).toContain(`vyskocil|${POM}|2026-12`);
+  });
+  it("poškodené nastavenie nezhodí kontrolu", () => {
+    expect(citajUkoncene(null)).toEqual([]);
+    expect(citajUkoncene([null, {}, { kategoria: PT, ukonceneOd: "" }])).toEqual([]);
   });
 });
 

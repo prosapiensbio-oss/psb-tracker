@@ -52,6 +52,7 @@ import {
 import {
   nastavAdsZImportu, nastavIgPrispevky, nastavKanaly, nastavMarketingZImportu, nastavWebRychlost, nastavWebStranky, nastavWebZImportu,
 } from "./marketing";
+import { citajUkoncene, UKONCENE_KLUC } from "./kontrolaNakladov";
 import { spocitajPeniazeZFio, type FaPol, type FioOdpoved } from "./peniazeZFio";
 import type { PohybSplits } from "./pohybSplit";
 import {
@@ -273,6 +274,7 @@ export async function jarvisKontextZoServera(request: Request): Promise<{ kontex
     sporneKonanie: Array.isArray(kal?.sporneKonanie) ? kal.sporneKonanie : [],
     buduceTreningy: Array.isArray(kal?.buduceTreningy) ? kal.buduceTreningy : [],
     pravidloNesedi: peniaze?.pravidloNesedi || [],
+    ukonceneNaklady: citajUkoncene(settings[UKONCENE_KLUC]),
     zamknuteMesiace: ((per?.periods || []) as { month: string; locked: boolean }[]).filter((p) => p.locked).map((p) => p.month),
     zapisy: { weeks: weeks?.weeks ?? {}, mesiace: notes?.notes ?? {}, nacitane: true },
     webMetriky: { gsc: (j.gscMesacne as never[]) || [], ga4: (j.ga4 as never[]) || [] },

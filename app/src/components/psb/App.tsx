@@ -111,7 +111,7 @@ import { mimoWorkspace, ritualy as spocitajRitualy, stavHotovostiHotovy } from "
 import { jeKontrolaPenazi, jeReklamaDozoru, klucSuhrnuReklam } from "../../lib/psb/kontrolaPenazi";
 import { trenerZPrihlasenia } from "../../lib/psb/workspaceKarty";
 import { nastavRozpis, pridajDoRozpisu, type PohybZaBunku } from "../../lib/psb/rozpis";
-import { chybajuceNaklady, dvojiteZapisy, nesediSPravidlom, nezhodyPrijmov, nezhodySExcelom, zastaranaBanka, type BankovyMesiac, type NesediSPravidlom, type Pohyb, type PravidloNaKontrolu } from "../../lib/psb/kontrolaNakladov";
+import { chybajuceNaklady, dvojiteZapisy, nesediSPravidlom, nezhodyPrijmov, nezhodySExcelom, zastaranaBanka, citajUkoncene, UKONCENE_KLUC, type BankovyMesiac, type NesediSPravidlom, type Pohyb, type PravidloNaKontrolu, type UkoncenyNaklad } from "../../lib/psb/kontrolaNakladov";
 import { KANALY, MKT_MESACNE, MKT_TOP, nastavIgPrispevky, nastavMarketingZImportu, nastavWebZImportu, nastavAdsZImportu, nastavWebStranky, nastavWebRychlost, nastavKanaly } from "../../lib/psb/marketing";
 import { dnesPraha, terazPraha } from "../../lib/psb/cas";
 import { UDALOST_DO_EDITORA } from "../../lib/psb/doEditora";
@@ -1133,6 +1133,13 @@ export function PSBApp() {
   const [bankaPohyby, setBankaPohyby] = useState<Record<string, Record<string, Pohyb[]>>>({});
   /** Staršie pohyby, ktoré nesedia s neskôr naučeným pravidlom (nesediSPravidlom). */
   const [pravidloNesedi, setPravidloNesedi] = useState<NesediSPravidlom[]>([]);
+  /** Náklady, ktoré sa už zámerne neplatia (PTminder od 12/2026). */
+  const [ukonceneNaklady, setUkonceneNaklady] = useState<UkoncenyNaklad[]>([]);
+  const ulozUkoncene = useCallback(async (z: UkoncenyNaklad[]) => {
+    const ok = await saveVzasSetting(UKONCENE_KLUC, z);
+    if (ok) setUkonceneNaklady(z);
+    return ok;
+  }, []);
   /** Nákupy z BTC po mesiacoch — pre rozpis bunky aj pre kontrolu dvojitého zápisu. */
   const [btcNakupy, setBtcNakupy] = useState<Record<string, BtcNakup[]>>({});
   /** Výbery z BTC peňaženky, ku ktorým sa nenašla faktúra — náklad chýba v P&L. */
@@ -1193,6 +1200,7 @@ export function PSBApp() {
     void fetchVzasSettings().then((st) => {
       const p = st["btc_parovanie"];
       if (p && typeof p === "object") setBtcParovanie(p as Record<string, string[]>);
+      setUkonceneNaklady(citajUkoncene(st[UKONCENE_KLUC]));
       const sp = st["pohyb_splits"];
       if (sp && typeof sp === "object") setPohybSplits(sp as PohybSplits);
       const h = st["stav_penazi"] as { hotovost: number; fio?: number; datum: string } | undefined;
@@ -1637,7 +1645,7 @@ export function PSBApp() {
     [data.anomalyAck],
   );
 
-  const kontrolaBanky = useMemo(() => kontrolaBankyZ({ bankaPohyby, bankaPrijmy, bankaSumy, btcBezDokladu, btcPlatby, btcPrijmy, clients, data, dochadzka, guillermoUdal, guillermoZazn, kalUdalosti, kalZmeny, pravidloNesedi, sixM, zamknuteMesiace, zapisy }), [bankaSumy, bankaPohyby, bankaPrijmy, btcPrijmy, btcPlatby, btcBezDokladu, data.payments, data.anomalyAck, kalUdalosti, clients, sixM, zapisy, guillermoZazn, guillermoUdal, pravidloNesedi, zamknuteMesiace, dochadzka]); // eslint-disable-line react-hooks/exhaustive-deps
+  const kontrolaBanky = useMemo(() => kontrolaBankyZ({ bankaPohyby, bankaPrijmy, bankaSumy, btcBezDokladu, btcPlatby, btcPrijmy, clients, data, dochadzka, guillermoUdal, guillermoZazn, kalUdalosti, kalZmeny, pravidloNesedi, sixM, ukonceneNaklady, zamknuteMesiace, zapisy }), [bankaSumy, bankaPohyby, bankaPrijmy, btcPrijmy, btcPlatby, btcBezDokladu, data.payments, data.anomalyAck, kalUdalosti, clients, sixM, zapisy, guillermoZazn, guillermoUdal, pravidloNesedi, ukonceneNaklady, zamknuteMesiace, dochadzka]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const zmenyMetrik = useMemo(() => zmenyMetrikZ({ data, webMetriky }), [data, webMetriky]);
 
@@ -2534,7 +2542,7 @@ export function PSBApp() {
         )}
         {active === "workspace" && <Workspace clients={clients} mena={Object.keys(clients)} ktoSom={ktoSom} data={data} kalUdalosti={kalUdalosti} buduceTreningy={buduceTreningy} btcSats={btcSatsKlienti} btc={{ platby: btcPlatby, kurz: btcKurz.kurz, kedy: btcKurz.kedy }} otvorKlienta={workspaceKlient} onOtvoreny={() => setWorkspaceKlient(null)} otvorKrok={workspaceKrok} onKrokOtvoreny={() => setWorkspaceKrok(null)} otvorKartu={workspaceKarta} onKartaOtvorena={() => setWorkspaceKartu(null)} onKde={setKdeWorkspace} vypisPredvolba={vypisPredvolba} onVypisPredvolbaSpracovana={() => setVypisPredvolba(null)} onOverride={(m, k, v) => actions.setOverride(m, k as never, v)} fakturaPredvolba={fakturaPredvolba} onFakturaPredvolbaSpracovana={() => setFakturaPredvolba(null)} krokyUzavierky={krokyZamku} prekazkyUzavierky={prekazkyZamku} podkladyUzavierky={podkladyMesiaca} reportUzavierky={vstupReportu} onNavigate={navigate} actions={actions} chat={chat} chatReklama={chatReklama} fakturyPohybov={fakturyPohybov} vydavkyNaPotvrdenie={Object.entries(bankaNaPotvrdenie).filter(([m]) => !zamknuteMesiace.includes(m)).reduce((a, [, n]) => a + (n || 0), 0)} register={registerAll} rozpory={[
             // Porovnania Kokpit vs PTminder sú od 20. 10. 2026 vypnuté (do PTmindera sa nezapisuje).
-          ]} pohybSplits={pohybSplits} nastavPohybSplit={nastavPohybSplit} btcUzavierky={{ platby: [...btcBezDokladu, ...btcSparovane], faktury: volneFaktury, parovanie: btcParovanie, onSparuj: sparujBtc, vsetkyMesiaca: (btcNakupy[mesiacUzavierkyApp] || []).length }} />}
+          ]} ukonceneNaklady={ukonceneNaklady} onUkonceneNaklady={ulozUkoncene} pohybSplits={pohybSplits} nastavPohybSplit={nastavPohybSplit} btcUzavierky={{ platby: [...btcBezDokladu, ...btcSparovane], faktury: volneFaktury, parovanie: btcParovanie, onSparuj: sparujBtc, vsetkyMesiaca: (btcNakupy[mesiacUzavierkyApp] || []).length }} />}
 
         {active === "jarvis" && (
           <JarvisOkno

@@ -26,6 +26,7 @@ import { BankaUlozene } from "./BankaUlozene";
 import { FioStiahnutie } from "./FioStiahnutie";
 import { BankovyImport } from "./Banka";
 import type { ExtraReportu, MesiacReportu } from "../../lib/psb/mesacnyReport";
+import { UkonceneNaklady } from "./UkonceneNaklady";
 import { Zosit } from "./Zosit";
 import { Uzavierky } from "./Uzavierky";
 import { HromadnaSprava } from "./HromadnaSprava";
@@ -35,6 +36,7 @@ import { stavRezervnehoUctu } from "../../lib/psb/rezervaOdlozenie";
 import { RegisterRow } from "./Dashboard";
 import { NaCeluObrazovku } from "./NaCeluObrazovku";
 import { NarodeninyKarta } from "./NarodeninyKarta";
+import type { UkoncenyNaklad } from "../../lib/psb/kontrolaNakladov";
 import { jeKontrolaPenazi, jeReklamaDozoru, rozpisKontrolyPenazi } from "../../lib/psb/kontrolaPenazi";
 import { platbyNaZaplatenie } from "../../lib/psb/platbyMesiaca";
 import { PlatbyMesiaca } from "./PlatbyMesiaca";
@@ -145,7 +147,10 @@ const pamatKopy: {
   platby: PlatbaRiadok[];
 } = { zdroje: null, balicky: [], platby: [] };
 
-export function Workspace({ clients, mena, ktoSom, data, kalUdalosti, buduceTreningy, btcSats, btc, onOverride, otvorKlienta, onOtvoreny, otvorKrok, onKrokOtvoreny, otvorKartu, onKartaOtvorena, onKde, fakturaPredvolba, onFakturaPredvolbaSpracovana, vypisPredvolba, onVypisPredvolbaSpracovana, krokyUzavierky, prekazkyUzavierky, podkladyUzavierky, reportUzavierky, onNavigate, actions, chat, chatReklama, register, rozpory, pohybSplits, nastavPohybSplit, btcUzavierky, vydavkyNaPotvrdenie = 0, fakturyPohybov }: {
+export function Workspace({ clients, mena, ktoSom, data, kalUdalosti, buduceTreningy, btcSats, btc, onOverride, otvorKlienta, onOtvoreny, otvorKrok, onKrokOtvoreny, otvorKartu, onKartaOtvorena, onKde, fakturaPredvolba, onFakturaPredvolbaSpracovana, vypisPredvolba, onVypisPredvolbaSpracovana, krokyUzavierky, prekazkyUzavierky, podkladyUzavierky, reportUzavierky, onNavigate, actions, chat, chatReklama, register, rozpory, pohybSplits, nastavPohybSplit, btcUzavierky, vydavkyNaPotvrdenie = 0, fakturyPohybov, ukonceneNaklady, onUkonceneNaklady }: {
+  /** Náklady, ktoré sa zámerne prestali platiť, a zápis ich zoznamu. */
+  ukonceneNaklady?: UkoncenyNaklad[];
+  onUkonceneNaklady?: (z: UkoncenyNaklad[]) => Promise<boolean>;
   clients: Record<string, ClientAgg>;
   mena: string[];
   ktoSom: string | null;
@@ -2108,6 +2113,12 @@ export function Workspace({ clients, mena, ktoSom, data, kalUdalosti, buduceTren
               <NadpisSekcie pocet={polozky.length}>Náklady, ktoré nesedia</NadpisSekcie>
               {polozky.map((r) => <RegisterRow key={r.key} item={r} actions={actions} onNavigate={onNavigate as never} chat={chat} clients={clients} />)}
               {!polozky.length && <VsetkoVybavene text="Všetko vybavené — náklady sedia a staré zaradenia sú vysvetlené." />}
+              {onUkonceneNaklady && (
+                <UkonceneNaklady
+                  zoznam={ukonceneNaklady || []} mesiac={mesiacUzavierky} onZmena={onUkonceneNaklady}
+                  chybaju={polozky.filter((r) => r.key.startsWith("naklad|chyba|")).map((r) => r.key.split("|")[2])}
+                />
+              )}
             </>
           )}
           {/* ZOŠIT (HOTOVOSŤ) — z uzávierky presunutý sem (Jerry, 30. 11. 2026:

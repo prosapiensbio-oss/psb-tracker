@@ -90,7 +90,7 @@ import { mimoWorkspace, ritualy as spocitajRitualy, stavHotovostiHotovy } from "
 import { jeKontrolaPenazi, jeReklamaDozoru, klucSuhrnuReklam } from "./kontrolaPenazi";
 import { trenerZPrihlasenia } from "./workspaceKarty";
 import { nastavRozpis, pridajDoRozpisu, type PohybZaBunku } from "./rozpis";
-import { chybajuceNaklady, dvojiteZapisy, nesediSPravidlom, nezhodyPrijmov, nezhodySExcelom, zastaranaBanka, type BankovyMesiac, type NesediSPravidlom, type Pohyb, type PravidloNaKontrolu } from "./kontrolaNakladov";
+import { chybajuceNaklady, dvojiteZapisy, nesediSPravidlom, nezhodyPrijmov, nezhodySExcelom, zastaranaBanka, type BankovyMesiac, type NesediSPravidlom, type Pohyb, type PravidloNaKontrolu, type UkoncenyNaklad } from "./kontrolaNakladov";
 import { KANALY, MKT_MESACNE, MKT_TOP, nastavIgPrispevky, nastavMarketingZImportu, nastavWebZImportu, nastavAdsZImportu, nastavWebStranky, nastavWebRychlost, nastavKanaly } from "./marketing";
 import { dnesPraha, terazPraha } from "./cas";
 import { UDALOST_DO_EDITORA } from "./doEditora";
@@ -147,6 +147,8 @@ export type StavAppky = {
   sporneKonanie: SporneKonanie[];
   buduceTreningy: { klient: string | null; zaciatok: string }[];
   pravidloNesedi: NesediSPravidlom[];
+  /** Náklady zrušené rozhodnutím (`ukoncene_naklady`) — nehlásia sa ako chýbajúce. */
+  ukonceneNaklady: UkoncenyNaklad[];
   zamknuteMesiace: string[];
   zapisy: { weeks: Record<string, Record<string, string>>; mesiace: Record<string, { note?: string; answers?: Record<string, string> }>; nacitane: boolean };
   webMetriky: { gsc: { m: string; kliky: number }[]; ga4: { m: string; udalosti: number }[] };
@@ -201,8 +203,8 @@ export function registerZ(v: Pick<StavAppky, "buduceTreningy" | "capacity" | "cl
   return (() => deriveRegister(data, clients, sixM, capacity, { udalosti: kalUdalosti, zmeny: kalZmeny, buduce: buduceTreningy }))();
 }
 
-export function kontrolaBankyZ(v: Pick<StavAppky, "bankaPohyby" | "bankaPrijmy" | "bankaSumy" | "btcBezDokladu" | "btcPlatby" | "btcPrijmy" | "clients" | "data" | "dochadzka" | "guillermoUdal" | "guillermoZazn" | "kalUdalosti" | "kalZmeny" | "pravidloNesedi" | "sixM" | "zamknuteMesiace" | "zapisy">) {
-  const { bankaPohyby, bankaPrijmy, bankaSumy, btcBezDokladu, btcPlatby, btcPrijmy, clients, data, dochadzka, guillermoUdal, guillermoZazn, kalUdalosti, kalZmeny, pravidloNesedi, sixM, zamknuteMesiace, zapisy } = v;
+export function kontrolaBankyZ(v: Pick<StavAppky, "bankaPohyby" | "bankaPrijmy" | "bankaSumy" | "btcBezDokladu" | "btcPlatby" | "btcPrijmy" | "clients" | "data" | "dochadzka" | "guillermoUdal" | "guillermoZazn" | "kalUdalosti" | "kalZmeny" | "pravidloNesedi" | "sixM" | "ukonceneNaklady" | "zamknuteMesiace" | "zapisy">) {
+  const { bankaPohyby, bankaPrijmy, bankaSumy, btcBezDokladu, btcPlatby, btcPrijmy, clients, data, dochadzka, guillermoUdal, guillermoZazn, kalUdalosti, kalZmeny, pravidloNesedi, sixM, ukonceneNaklady, zamknuteMesiace, zapisy } = v;
   const stavPolozky = stavZ(data);
   return (() => {
     const out: RegisterItem[] = [];
@@ -261,7 +263,7 @@ export function kontrolaBankyZ(v: Pick<StavAppky, "bankaPohyby" | "bankaPrijmy" 
     // (1) Pravidelný náklad, ktorý nedorazil. Toto je jediná kontrola v appke,
     // ktorá sa pozerá na to, čo v dátach NIE JE — a preto ako jediná vie
     // zachytiť nezaplatený nájom.
-    for (const n of chybajuceNaklady(bankaSumy, posledny)) {
+    for (const n of chybajuceNaklady(bankaSumy, posledny, undefined, ukonceneNaklady)) {
       const key = `naklad|${n.kluc}`;
       const meno = nazovKategorie(n.kategoria);
       out.push({

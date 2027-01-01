@@ -61,10 +61,33 @@ const median = (v: number[]): number => {
 export const VYSKOCIL_PCT = 0.3;
 export const VYSKOCIL_KC = 3000;
 
+/**
+ * Náklad, ktorý skončil ROZHODNUTÍM (1. 1. 2027, PTminder zrušený v novembri).
+ * Uložené vo `vzas_settings` pod `ukoncene_naklady`, pridáva sa v Kontrole
+ * peňazí. Od mesiaca `ukonceneOd` (RRRR-MM) sa chýbajúca ani nižšia platba nehlási.
+ */
+export type UkoncenyNaklad = { kategoria: string; ukonceneOd: string; dovod?: string };
+export const UKONCENE_KLUC = "ukoncene_naklady";
+
+export function citajUkoncene(v: unknown): UkoncenyNaklad[] {
+  if (!Array.isArray(v)) return [];
+  return v
+    .filter((x) => x && typeof x.kategoria === "string" && x.kategoria && /^\d{4}-\d{2}/.test(String(x.ukonceneOd)))
+    .map((x) => ({ kategoria: x.kategoria, ukonceneOd: String(x.ukonceneOd).slice(0, 7), ...(x.dovod ? { dovod: String(x.dovod) } : {}) }));
+}
+
+/**
+ * Variabilný náklad nemá termín, takže nemôže „nedoraziť". Jerry, 1. 1. 2027:
+ * „prečo sa ma pýtaš na pomôcky na cvičenie, veď tie nemusíme objednávať každý
+ * týždeň". Opačný smer (výrazne vyššie) sa stráži aj tu.
+ */
+const maTermin = (kat: string) => !kat.startsWith("variabilne.");
+
 export function chybajuceNaklady(
   podlaMesiaca: BankovyMesiac,
   poslednyMesiac: string,
   prah = 2000,
+  ukoncene: UkoncenyNaklad[] = [],
 ): NalezNakladu[] {
   const mesiace = Object.keys(podlaMesiaca).sort();
   const koniec = mesiace.indexOf(poslednyMesiac);
@@ -86,6 +109,8 @@ export function chybajuceNaklady(
     const obvykle = median(sumy.filter((s) => s > 0));
     if (obvykle < prah) continue;
     const teraz = podlaMesiaca[poslednyMesiac]?.[kat] ?? 0;
+    const cakaSa = maTermin(kat) && !ukoncene.some((u) => u.kategoria === kat && poslednyMesiac >= u.ukonceneOd);
+    if (teraz < obvykle * 0.5 && !cakaSa) continue;
     if (teraz === 0) out.push({ kluc: `chyba|${kat}|${poslednyMesiac}`, kategoria: kat, mesiac: poslednyMesiac, obvykle, teraz, zMesiacov: kolkokrat, druh: "chyba" });
     else if (teraz < obvykle * 0.5) out.push({ kluc: `kleslo|${kat}|${poslednyMesiac}`, kategoria: kat, mesiac: poslednyMesiac, obvykle, teraz, zMesiacov: kolkokrat, druh: "kleslo" });
     else if (teraz > obvykle * (1 + VYSKOCIL_PCT) && teraz - obvykle >= VYSKOCIL_KC) out.push({ kluc: `vyskocil|${kat}|${poslednyMesiac}`, kategoria: kat, mesiac: poslednyMesiac, obvykle, teraz, zMesiacov: kolkokrat, druh: "vyskocil" });
