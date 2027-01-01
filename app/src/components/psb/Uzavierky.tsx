@@ -216,7 +216,7 @@ export function Uzavierky({ prekazky, kroky, podklady, onNavigate, chat, reportV
   // z rozsahu VZAS. Ten má natvrdo 18 mesiacov z Excelu a končí júnom 2026 —
   // takže júl, prvý mesiac, ktorý reálne treba uzavrieť pred bankou, sa nedal
   // zamknúť. Bežiaci mesiac sa nezamyká: dáta doň ešte pribúdajú (uzávierka je
-  // prvý víkend nasledujúceho).
+  // od 1. dňa nasledujúceho).
   const dnesMesiac = dnesPraha().slice(0, 7);
   const mesiace = useMemo(() => {
     const out: string[] = [];
@@ -381,7 +381,7 @@ export function Uzavierky({ prekazky, kroky, podklady, onNavigate, chat, reportV
 
       <Card>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-          <H3><Info text="Uzavretý mesiac sa nedá prepísať importom — riadky, ktoré doň patria, sa preskočia a upload o tom povie. Zamykaj až po tom, čo mesiac skontroluješ; odomknúť sa dá kedykoľvek a zostane po tom záznam v audite. Bežiaci mesiac sa zamknúť nedá, dáta doň ešte pribúdajú (uzávierka je prvý víkend nasledujúceho mesiaca)." label="Uzavreté mesiace" /></H3>
+          <H3><Info text="Uzavretý mesiac sa nedá prepísať importom — riadky, ktoré doň patria, sa preskočia a upload o tom povie. Zamykaj až po tom, čo mesiac skontroluješ; odomknúť sa dá kedykoľvek a zostane po tom záznam v audite. Bežiaci mesiac sa zamknúť nedá, dáta doň ešte pribúdajú (uzávierka je od 1. dňa nasledujúceho mesiaca)." label="Uzavreté mesiace" /></H3>
           <a
             href="/api/export"
             download

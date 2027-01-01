@@ -187,7 +187,7 @@ export function krokyBety(karty: Karta[], volby: { mesacne?: boolean; ja?: strin
       ] : []),
       krok("uzavierka", "Uzávierka mesiaca", volby.ja === "Terezka"
         ? "prehľad mesiaca a tvoje odpovede — odkiaľ prišli noví a otázky mesiaca"
-        : "prvý víkend nového mesiaca — klik na krok otvorí miesto, kde sa robí", []),
+        : "od 1. dňa nového mesiaca — klik na krok otvorí miesto, kde sa robí", []),
     ] : []),
     ...daj("faktury"),
     ...daj("anamnezy"),

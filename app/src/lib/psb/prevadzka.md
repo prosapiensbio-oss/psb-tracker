@@ -348,8 +348,8 @@ priamo karta „Dlhujú peniaze" (pravidlo v oddiele 11b).
 
 ## 13. Mesačná uzávierka — kedy sú dáta úplné
 
-**Uzávierka mesiaca je prvý víkend nasledujúceho mesiaca**; ak 1. deň padne na
-piatok alebo víkend, uzávierka je až ten ďalší víkend. Tréningy z kalendára sú
+**Kokpit sa na uzávierku mesiaca pýta od 1. dňa nasledujúceho mesiaca**
+(od 1. 1. 2027, predtým prvý víkend). Tréningy z kalendára sú
 v Kokpite hneď, ale banka sa sťahuje v noci a hotovosť zo zošita sa dopisuje
 neskôr.
 

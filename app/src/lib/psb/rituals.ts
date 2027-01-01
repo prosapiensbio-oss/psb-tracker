@@ -5,7 +5,7 @@
 // políčko, má pripomenúť — a pripomenúť vtedy, kedy sa to naozaj robí:
 //
 //   • týždenný zápis — cez víkend (piatok až nedeľa)
-//   • mesačný — prvý víkend nasledujúceho mesiaca (viď prevadzka.md)
+//   • mesačný — od 1. dňa nasledujúceho mesiaca (viď prevadzka.md)
 //   • kvartálny — v prvých dňoch po skončení kvartálu
 //
 // Zámerne to NIE je „každý deň, kým to nevyplníš". Pripomienka, ktorá svieti
@@ -45,30 +45,6 @@ export type Ritual = {
 
 const PEOPLE = ["jerry", "terezka"] as const;
 
-
-/**
- * Prvý deň, keď má zmysel pýtať si mesačnú uzávierku.
- *
- * Jerry, 1. 9. 2026: „dnes je 1. 9. a vyskočili mi všetky notifikácie typu
- * treba zapísať platba… potreboval by som, aby mi to vyskakovali prvý víkend
- * v novom mesiaci." Dovtedy pripomienka svietila od prvého dňa — v utorok,
- * keď ešte nie sú nahraté doklady a uzávierka sa fyzicky nedá spraviť.
- *
- * Pravidlo je z `prevadzka.md` oddiel 13: uzávierka je prvý víkend
- * nasledujúceho mesiaca, a **keď prvý padne na piatok alebo víkend, je to až
- * ten ďalší** — inak by uzávierka pripadla na deň, keď mesiac práve skončil
- * a PTminder ešte nemá zaúčtované.
- *
- * Vracia PIATOK, lebo víkend sa v Kokpite počíta od piatka (rovnako ako pri
- * týždennom zápise).
- */
-export function prvyVikendMesiaca(rok: number, mesiacOd0: number): Date {
-  const prvy = new Date(Date.UTC(rok, mesiacOd0, 1));
-  const den = prvy.getUTCDay() || 7;          // pondelok 1 … nedeľa 7
-  // Do najbližšieho piatku; keď 1. padne na pi/so/ne, preskakuje sa o týždeň.
-  const doPiatku = den <= 4 ? 5 - den : 12 - den;
-  return new Date(Date.UTC(rok, mesiacOd0, 1 + doPiatku));
-}
 
 /**
  * Pripomienky, ktoré už NEPATRIA do registra ani do „+ Zápis".
@@ -205,7 +181,7 @@ export function ritualy(
   }
 
   // ── Mesačný ─────────────────────────────────────────────────────────────
-  // Uzávierka je prvý víkend nasledujúceho mesiaca — ale pripomienka NEZHASÍNA
+  // Uzávierka sa pýta od 1. dňa nasledujúceho mesiaca a pripomienka NEZHASÍNA
   // kalendárom, iba zápisom. Prvá verzia zhasla po tom víkende a presne to sa
   // stalo: 4. augusta odznak zmizol, hoci júl bol stále prázdny. Pripomienka,
   // ktorá zmizne skôr než práca, je horšia než žiadna — tvári sa, že je
@@ -253,13 +229,10 @@ export function ritualy(
     trener: "Jerry",
     // Uzávierka sa od 5. 10. 2026 robí vo Workspace — karta Uzávierka mesiaca.
     ciel: { tab: "workspace", sub: "uzavierka" },
-    // Pýta sa až od prvého víkendu — predtým sa uzávierka nedá spraviť, lebo
-    // PTminder ani banka ešte nemajú mesiac zaúčtovaný.
-    //
-    // Ale NEZHASÍNA kalendárom, iba zápisom (viď komentár vyššie). Sú to dve
-    // rôzne veci: kedy sa má začať pýtať a kedy má prestať. Prvá verzia ich
-    // zliala do jedného a chýbajúci júl tak zmizol z obrazovky 4. augusta.
-    splatne: nacitane && !maMesiac && dD >= prvyVikendMesiaca(rokP, mesP - 1).toISOString().slice(0, 10),
+    // Pýta sa od 1. dňa nového mesiaca (Jerry, 1. 1. 2027). Od 1. 9. 2026 do
+    // vtedy čakala na prvý víkend a pri 1. v piatok o týždeň dlhšie, takže
+    // za december 2026 by sa ozvala až 8. 1. Nezhasína kalendárom, iba zápisom.
+    splatne: nacitane && !maMesiac,
     hotove: maMesiac,
   });
   // Terezka v uzávierke odpovedá na svoje otázky a na doklady nečaká — tie sú
@@ -273,7 +246,7 @@ export function ritualy(
       ? `Mesiac ${mk} máš zapísaný.`
       : `Terezka: mesiac ${mk} čaká na tvoje odpovede na otázky mesiaca. Klik otvorí rovno ne.`,
     ciel: { tab: "workspace", sub: "uzavierka" },
-    splatne: nacitane && !maMesiacTerezka && dD >= prvyVikendMesiaca(rokP, mesP - 1).toISOString().slice(0, 10),
+    splatne: nacitane && !maMesiacTerezka,
     hotove: maMesiacTerezka,
   });
 
@@ -294,7 +267,7 @@ export function ritualy(
       ? `Stav hotovosti ku koncu ${mesiacCely(mk)} je zapísaný.`
       : `Spočítaj obálku a zapíš stav hotovosti ku koncu ${mesiacCely(mk)} — treba to na uzávierku (účet aj bitcoin appka doplní sama).`,
     ciel: { tab: "workspace", sub: "uzavierka" },
-    splatne: nacitane && !hotovostHotova && dD >= prvyVikendMesiaca(rokP, mesP - 1).toISOString().slice(0, 10),
+    splatne: nacitane && !hotovostHotova,
     hotove: hotovostHotova,
   });
 

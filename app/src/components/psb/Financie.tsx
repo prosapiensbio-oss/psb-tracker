@@ -134,7 +134,7 @@ function BtcKontrola({ data }: { data: PSBData }) {
 
   return (
     <Card>
-      <H3><Info text="Porovnáva bitcoinové platby zapísané v appke prosapiens-btc s knihou platieb (od 10/2026 Kokpit, staršie mesiace archív) — kontrola, či niečo nechýba. Tolerancia sú 4 dni a 400 Kč: kurz medzi okamihom platby a prepočtom sa vždy trochu líši. Rozdiel nemusí znamenať chybu — do uzávierky (prvý víkend nasledujúceho mesiaca) nemusí byť platba ešte zapísaná." label="Kontrola bitcoinových platieb" /></H3>
+      <H3><Info text="Porovnáva bitcoinové platby zapísané v appke prosapiens-btc s knihou platieb (od 10/2026 Kokpit, staršie mesiace archív) — kontrola, či niečo nechýba. Tolerancia sú 4 dni a 400 Kč: kurz medzi okamihom platby a prepočtom sa vždy trochu líši. Rozdiel nemusí znamenať chybu — do uzávierky (od 1. dňa nasledujúceho mesiaca) nemusí byť platba ešte zapísaná." label="Kontrola bitcoinových platieb" /></H3>
       {stav === "nacitava" && <div style={{ fontSize: 12.5, color: C.textDim, padding: "6px 0" }}>Načítavam z BTC appky…</div>}
       {stav === "chyba" && <Empty>BTC appka neodpovedala. Skús obnoviť stránku.</Empty>}
       {stav === "hotovo" && (

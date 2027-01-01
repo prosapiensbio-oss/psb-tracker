@@ -598,7 +598,7 @@ export function ZapisButton({
           </div>
           <div style={{ fontSize: 11, color: C.textDim, marginTop: 12, lineHeight: 1.5 }}>
             Zapisuje sa tam, kde to patrí — toto je len rozcestník, netreba si pamätať kde.
-            Týždeň sa píše cez víkend, mesiac na prvý víkend nasledujúceho mesiaca.
+            Týždeň sa píše cez víkend, mesiac od 1. dňa nasledujúceho mesiaca.
           </div>
         </Modal>
       )}

@@ -1855,7 +1855,7 @@ export function KamOdisliCard({ rezervnyUcet = 0 }: { rezervnyUcet?: number }) {
    * možnosť nastaviť dátum, ku ktorému evidujeme tú hotovosť").
    *
    * Predvolene dnešok — obálka sa počíta v ten deň, keď sa do nej pozrieš.
-   * Lenže uzávierka sa robí prvý víkend nového mesiaca a vtedy to číslo
+   * Lenže uzávierka sa robí od 1. dňa nového mesiaca a vtedy to číslo
    * patrí ku koncu MINULÉHO mesiaca; bez dátumu by sa september zapísal
    * ako októbrový stav.
    */

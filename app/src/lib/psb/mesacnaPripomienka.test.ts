@@ -1,46 +1,21 @@
 // Kedy sa appka začne pýtať na mesačnú uzávierku.
 //
-// Jerry, 1. 9. 2026: „dnes je 1. 9. a vyskočili mi všetky notifikácie typu
-// treba zapísať platba… potreboval by som, aby mi to vyskakovali prvý víkend
-// v novom mesiaci."
+// Jerry, 1. 1. 2027: „nech sa pri uzávierke na nový mesiac pýta od 1. dňa
+// v mesiaci." Nahradilo to prvý víkend z 1. 9. 2026.
 import { describe, expect, it } from "bun:test";
 
-import { prvyVikendMesiaca, ritualy } from "./rituals";
-
-const den = (d: Date) => d.toISOString().slice(0, 10);
-
-describe("prvyVikendMesiaca", () => {
-  it("september 2026 začína v utorok → piatok 4. 9.", () => {
-    expect(den(prvyVikendMesiaca(2026, 8))).toBe("2026-09-04");
-  });
-
-  it("október 2026 začína vo štvrtok → piatok 2. 10.", () => {
-    expect(den(prvyVikendMesiaca(2026, 9))).toBe("2026-10-02");
-  });
-
-  it("keď prvý padne na PIATOK, uzávierka je až ďalší víkend", () => {
-    // 1. 1. 2027 je piatok — mesiac práve skončil a PTminder nemá zaúčtované.
-    expect(den(prvyVikendMesiaca(2027, 0))).toBe("2027-01-08");
-    // 1. 5. 2026 je tiež piatok.
-    expect(den(prvyVikendMesiaca(2026, 4))).toBe("2026-05-08");
-  });
-
-  it("keď prvý padne na SOBOTU alebo NEDEĽU, tiež až ďalší víkend", () => {
-    expect(den(prvyVikendMesiaca(2026, 7))).toBe("2026-08-07");   // 1. 8. je sobota
-    expect(den(prvyVikendMesiaca(2026, 10))).toBe("2026-11-06");  // 1. 11. je nedeľa
-  });
-});
+import { ritualy } from "./rituals";
 
 describe("mesačná uzávierka v registri", () => {
   const mesacny = (dnes: Date) => ritualy(dnes, {}, {}, { chybaju: [] }).find((r) => r.druh === "mesiac");
 
-  it("1. 9. 2026 (utorok) sa NEPÝTA — to je presne to, čo Jerryho rušilo", () => {
-    expect(mesacny(new Date("2026-09-01T09:00:00Z"))?.splatne).toBe(false);
+  it("1. januára 2027 (piatok) sa pýta na december — Jerryho, Terezky aj na hotovosť", () => {
+    const r = ritualy(new Date("2027-01-01T09:00:00Z"), {}, {}, { chybaju: [] }).filter((x) => x.druh === "mesiac");
+    expect(r.map((x) => [x.id, x.splatne])).toEqual([["mesiac-2026-12", true], ["mesiac-2026-12-terezka", true], ["hotovost-2026-12", true]]);
   });
 
-  it("3. 9. (štvrtok) ešte nie, 4. 9. (piatok) už áno", () => {
-    expect(mesacny(new Date("2026-09-03T09:00:00Z"))?.splatne).toBe(false);
-    expect(mesacny(new Date("2026-09-04T09:00:00Z"))?.splatne).toBe(true);
+  it("posledný deň mesiaca sa na bežiaci mesiac ešte nepýta", () => {
+    expect(mesacny(new Date("2026-12-31T09:00:00Z"))?.id).toBe("mesiac-2026-11");
   });
 
   it("po víkende NEZHASÍNA — kým nie je zapísané, pýta sa ďalej", () => {
@@ -136,9 +111,5 @@ describe("mesačná uzávierka je po osobách", () => {
     expect(komu({ "2026-08": { note: "hotovo" } }, "Jerry").hotove).toBe(true);
     expect(komu({ "2026-08": { note: "hotovo" } }, "Terezka").splatne).toBe(true);
     expect(komu({ "2026-08": { answers: { stalo: "staré" } } }, "Jerry").hotove).toBe(true);
-  });
-  it("oba čakajú na rovnaký deň: pred prvým víkendom ani jeden", () => {
-    const r = ritualy(new Date("2026-09-03T09:00:00Z"), {}, {}, { chybaju: [] }).filter((x) => x.nadpis === "Mesačná uzávierka");
-    expect(r.some((x) => x.splatne)).toBe(false);
   });
 });

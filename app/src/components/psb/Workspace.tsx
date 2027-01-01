@@ -2072,7 +2072,7 @@ export function Workspace({ clients, mena, ktoSom, data, kalUdalosti, buduceTren
           {obsahKarty(x)}
         </div>
       )));
-    /** Mesiac, ktorý sa zatvára — predošlý kalendárny (uzávierka je prvý víkend nového). */
+    /** Mesiac, ktorý sa zatvára — predošlý kalendárny (uzávierka sa robí od 1. dňa nového). */
     const mesiacUzavierky = (() => {
       const d = new Date();
       return new Date(Date.UTC(d.getFullYear(), d.getMonth() - 1, 1)).toISOString().slice(0, 7);

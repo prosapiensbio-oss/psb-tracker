@@ -3406,6 +3406,7 @@ otvorená karta, a o SMS Gažovi tvrdil, že sa neevidujú (v audite stála od r
 
 ## Náklad, ktorý skončil zámerne, a náklad bez termínu (1. 1. 2027)
 
-- **`ukoncene_naklady`** (`vzas_settings`, zoznam `{kategoria, ukonceneOd, dovod}`) hovorí kontrole nákladov, čo sa prestalo platiť rozhodnutím. Pridáva sa vo Workspace → Kontrola peňazí → „Náklad, ktorý sa už neplatí“. Prvý je PTminder od 2026-12.
+- **`ukoncene_naklady`** (`vzas_settings`, zoznam `{kategoria, ukonceneOd, dovod}`) hovorí kontrole nákladov, čo sa prestalo platiť rozhodnutím. Pridáva sa vo Workspace → Kontrola peňazí → „Náklad, ktorý sa už neplatí“. Prvý je PTminder od 2026-12, v ten deň pribudli aj ostatné vypnuté appky. Riverside a Perplexity tam byť nemôžu, delia sa o kategóriu AI s Claudom.
 - **`variabilne.*` nemôže „nedoraziť“** ani klesnúť, nemá termín. Výrazne vyšší sa hlási ďalej.
 - **Kategória Alza pohybu v banke je zástupná.** Keď k platbe sedia faktúry, do P&L idú položky. Pomôcky v decembri hlásila kontrola správne ako nulu; zadanie z Jarvisa ich čítalo priamo z `fio_transactions` a videlo 3 141 Kč.
+- **Na uzávierku sa Kokpit pýta od 1. dňa nového mesiaca** (Jerry, 1. 1. 2027), oboch aj na stav hotovosti. Prvý víkend z 1. 9. 2026 už neplatí.

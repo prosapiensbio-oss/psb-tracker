@@ -11,7 +11,7 @@
 //
 // Rituály (týždenná únava, uzávierka) sem ZÁMERNE nepatria: tie vedia, či sú
 // splnené, až z `vzas_week_notes`, a ich pripomínanie má vlastný rytmus
-// (piatok, prvý víkend v mesiaci). Push je o práci s klientmi.
+// (piatok, 1. deň v mesiaci). Push je o práci s klientmi.
 
 import {
   capacityByTrainer, deriveClients, deriveRegister, deriveSixM, dnesneTreningy, zaplateneVopredNaDalsi, nezapisaneDoRegistra,
