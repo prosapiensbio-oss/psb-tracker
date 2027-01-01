@@ -148,6 +148,8 @@ export function nezaplateneZKokpitu<B extends BalicekDlh>(
    * ostane, ide ďalej ako doteraz.
    */
   viazane?: Map<string, string>,
+  /** Sem sa zapíše deň, keď bol balíček zaplatený celý (`uhradyBalickov.ts`). */
+  uhrady?: { b: B; zaplatene: string }[],
 ): (B & { doplatit: number })[] {
   const nase = balickyKokpitu(balicky) as B[];
   if (zvysok) zvysok.kc = 0;
@@ -170,6 +172,7 @@ export function nezaplateneZKokpitu<B extends BalicekDlh>(
   }
   // Väzba z faktúry: balíček si najprv vezme zo SVOJEJ platby.
   const zFaktury = new Map<number, number>();
+  const denPlatby = new Map<number, string>();
   if (viazane?.size) {
     for (const [i, b] of nase.entries()) {
       const pid = b.id ? viazane.get(b.id) : undefined;
@@ -179,8 +182,11 @@ export function nezaplateneZKokpitu<B extends BalicekDlh>(
       p.zostava -= k;
       p.cela = false;
       zFaktury.set(i, k);
+      denPlatby.set(i, p.datum);
     }
   }
+  /** Deň poslednej platby, z ktorej si práve počítaný balíček vzal. */
+  let posledna = "";
   const zober = (kolko: number, smie: (datum: string) => boolean) => {
     let ostava = kolko;
     for (const p of zasoba) {
@@ -190,6 +196,7 @@ export function nezaplateneZKokpitu<B extends BalicekDlh>(
       p.zostava -= k;
       p.cela = false;
       ostava -= k;
+      if (p.datum > posledna) posledna = p.datum;
     }
     return kolko - ostava;
   };
@@ -212,16 +219,18 @@ export function nezaplateneZKokpitu<B extends BalicekDlh>(
         && posun(b.platnostOd, -14) <= p.datum && p.datum <= posun(b.platnostOd, 45)
         && Math.abs(p.zostava - (b.cena || 0)) <= (b.cena || 0) * KURZ_BTC)
       .sort((x, y) => y.b.platnostOd.localeCompare(x.b.platnostOd));
-    if (kand[0]) { btcPre.add(kand[0].i); p.zostava = 0; p.cela = false; }
+    if (kand[0]) { btcPre.add(kand[0].i); denPlatby.set(kand[0].i, p.datum); p.zostava = 0; p.cela = false; }
   }
   const out: (B & { doplatit: number })[] = [];
   for (const [i, b] of nase.entries()) {
-    if (btcPre.has(i)) continue;
+    posledna = denPlatby.get(i) || "";
+    const zaplateny = () => { if (posledna) uhrady?.push({ b, zaplatene: posledna.slice(0, 10) }); };
+    if (btcPre.has(i)) { zaplateny(); continue; }
     const cena = b.cena || 0;
     const viazana = zFaktury.get(i);
     if (viazana !== undefined) {
       const vzate = viazana + (viazana + 1 >= cena ? 0 : zober(cena - viazana, () => true));
-      if (vzate + 1 >= cena) continue;
+      if (vzate + 1 >= cena) { zaplateny(); continue; }
       out.push({ ...b, doplatit: Math.round(cena - vzate) });
       continue;
     }
@@ -240,7 +249,7 @@ export function nezaplateneZKokpitu<B extends BalicekDlh>(
     }
     const vzate = zober(cena, () => true);
     // Koruna tolerancie na zaokrúhlenie, ako pri rozdelení platby.
-    if (vzate + 1 >= cena) continue;
+    if (vzate + 1 >= cena) { zaplateny(); continue; }
     // Koľko na balíček ešte chýba — pri čiastočnej platbe menej než cena.
     out.push({ ...b, doplatit: Math.round(cena - vzate) });
   }

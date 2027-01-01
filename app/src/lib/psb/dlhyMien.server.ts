@@ -25,14 +25,14 @@ export async function polozkyDlhovMien(DB: D1Database, mena: string[]): Promise<
       DB.prepare("SELECT id, datum, client_name, popis, suma_czk FROM poplatky ORDER BY datum DESC"),
       DB.prepare("SELECT client_name, date, amount_czk FROM payments"),
     ]),
-    DB.prepare("SELECT klient, od FROM ptminder_historia").all().catch(() => ({ results: [] })),
+    DB.prepare("SELECT klient, od, platba FROM ptminder_historia").all().catch(() => ({ results: [] })),
     DB.prepare(DOPYT_VIAZANYCH_PLATIEB).all().catch(() => ({ results: [] })),
   ]);
   type B = { id: string; klient: string; nazov: string; cena_czk: number | null; platnost_od: string; zdroj: string; poznamka: string | null; zrusene_at: string | null };
   type P = { id: string; klient: string; datum: string; suma_czk: number; sposob: string; fio_id: string | null; zrusene_at: string | null; vopred: number | null };
   type O = { id: string; datum: string; client_name: string; popis: string; suma_czk: number };
   type T = { client_name: string; date: string; amount_czk: number };
-  type H = { klient: string; od: string | null };
+  type H = { klient: string; od: string | null; platba: number | null };
   const moje = <X,>(xs: X[], meno: (x: X) => string) => xs.filter((x) => kluce.has(normName(meno(x))));
   return dlhyKlientov({
     poplatky: moje((pop.results || []) as unknown as O[], (x) => x.client_name)
@@ -44,7 +44,7 @@ export async function polozkyDlhovMien(DB: D1Database, mena: string[]): Promise<
     ptPlatby: moje((ptp.results || []) as unknown as T[], (x) => x.client_name)
       .map((p) => ({ klient: p.client_name, datum: String(p.date || "").slice(0, 10), suma: Number(p.amount_czk) || 0 })),
     ptHistoria: moje((hist.results || []) as unknown as H[], (x) => x.klient)
-      .map((h) => ({ klient: h.klient, od: String(h.od || "").slice(0, 10) })),
+      .map((h) => ({ klient: h.klient, od: String(h.od || "").slice(0, 10), cena: h.platba ?? null })),
     viazane: viazaneZRiadkov(viaz.results || []),
   }).polozky;
 }

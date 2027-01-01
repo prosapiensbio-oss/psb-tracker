@@ -429,7 +429,7 @@ export async function loadData(DB: D1Database): Promise<PSBData> {
     data.poukazy = stavPoukazov(await nacitajPoukazyZoznam(DB), (vlastnePlatby.results as any[])
       .map((r) => ({ klient: String(r.klient || ""), suma: Number(r.suma_czk) || 0, zruseneAt: r.zrusene_at || null })));
     {
-      const { polozky, otvorenePoplatky, dvojcata, rozporyPtminder, naDalsiZaplatene } = dlhyKlientov({
+      const { polozky, otvorenePoplatky, dvojcata, rozporyPtminder, naDalsiZaplatene, uhrady } = dlhyKlientov({
         poplatky: (poplatky.results as any[]).map((r) => ({
           id: r.id, datum: r.datum, klient: r.client_name, popis: r.popis || "", suma: Number(r.suma_czk) || 0,
         })),
@@ -443,7 +443,7 @@ export async function loadData(DB: D1Database): Promise<PSBData> {
           poznamka: r.poznamka || null,
         })),
         ptPlatby: (payments.results as any[]).map((r) => ({ klient: String(r.client_name || ""), datum: String(r.date || "").slice(0, 10), suma: Number(r.amount_czk) || 0 })),
-        ptHistoria: (data.historiaBalickov || []).map((h) => ({ klient: h.client, od: String(h.validFrom || "").slice(0, 10) })),
+        ptHistoria: (data.historiaBalickov || []).map((h) => ({ klient: h.client, od: String(h.validFrom || "").slice(0, 10), cena: h.payment ?? null })),
         viazane: viazaneZRiadkov(viazanePl.results || []),
       });
       data.poplatky = otvorenePoplatky as PSBData["poplatky"];
@@ -454,6 +454,7 @@ export async function loadData(DB: D1Database): Promise<PSBData> {
         .map((r) => ({ klient: String(r.klient), datum: String(r.datum || "").slice(0, 10), suma: Number(r.suma_czk) || 0, sposob: String(r.sposob || "") }));
       data.dlhy = polozky;
       data.naDalsiZaplatene = naDalsiZaplatene;
+      data.uhradyBalickov = uhrady;
       data.platbyBezBalicka = platbyBezBalicka(
         (balickyK.results as any[]).map((r) => ({
           id: r.id, klient: String(r.klient), nazov: r.nazov, cena: r.cena_czk == null ? null : Number(r.cena_czk),

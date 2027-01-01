@@ -6,6 +6,7 @@ import { nazovProduktu } from "../../lib/psb/nazvyProduktov";
 import { C, mix } from "../../lib/psb/theme";
 import { ODPOVED, vetaChybajucej, type ChybajucaPlatba, type DvePlatby, type RiadokPorovnania } from "../../lib/psb/kontrolaPlatieb";
 import { NAZOV_NALEZU, type NalezMesiaca } from "../../lib/psb/kontrolaMesiaca";
+import { suhrnUhrad, vetaCakania, vetaSuhrnu, type UhradaBalicka } from "../../lib/psb/uhradyBalickov";
 import { MenoKlienta, NadpisSekcie } from "./WorkspaceKroky";
 
 /**
@@ -167,35 +168,58 @@ export function PlatbyNesedia({ chybajuce, dve, onFaktura, onKlient, onHotovo }:
   );
 }
 
-/** Krok uzávierky „Platby a hodiny" — nálezy mesiaca, každý s cestou k oprave. */
-export function NalezyMesiacaZoznam({ nalezy, onPlatby, onKlient, onHotovo }: {
-  nalezy: NalezMesiaca[]; onPlatby?: () => void; onKlient?: (meno: string) => void; onHotovo: () => void;
+/**
+ * Krok uzávierky „Platby a hodiny" — nálezy mesiaca, každý s cestou k oprave.
+ *
+ * Odklik ide cez `ackAnomaly`: riadok zmizne hneď a pri neúspechu sa vráti.
+ * Do 1. 1. 2027 čakal na načítanie celého Kokpitu (Jerry: „dlho trvá, kým sa
+ * to potvrdí").
+ */
+export function NalezyMesiacaZoznam({ nalezy, vieOTom, uhrady, onPlatby, onKlient, onAck }: {
+  nalezy: NalezMesiaca[];
+  /** Nezaplatené balíčky mesiaca, ktoré sú odkliknuté, ale platba stále neprišla. */
+  vieOTom: { klient: string; od: string; doplatit: number; kluc: string }[];
+  uhrady?: UhradaBalicka[];
+  onPlatby?: () => void; onKlient?: (meno: string) => void;
+  onAck?: (key: string, note: string, ack?: boolean) => void;
 }) {
-  const [bezi, setBezi] = useState("");
-  const [chyba, setChyba] = useState("");
-  if (!nalezy.length) return <div style={{ fontSize: 12, color: C.green }}>Každý balíček má platbu, každá platba balíček a hodiny sedia.</div>;
-  const viem = async (n: NalezMesiaca) => {
-    setBezi(n.kluc); setChyba("");
-    const j = await posli("/api/anomaly", { key: n.kluc, ack: true, note: `${ODPOVED}viem o tom` });
-    setBezi("");
-    if (!j.ok) { setChyba(j.error || "Nepodarilo sa uložiť."); return; }
-    oznam("peniaze"); onHotovo();
-  };
+  const dnes = dnesPraha();
+  const suhrn = suhrnUhrad(uhrady);
+  const maly: CSSProperties = { fontSize: 12, color: C.textMuted, lineHeight: 1.5, paddingTop: 8 };
   return (
     <>
-      {chyba && <div style={{ fontSize: 12, color: C.red }}>{chyba}</div>}
-      {nalezy.map((n) => (
-        <div key={n.kluc} style={{ ...rad, gap: 10, padding: "7px 0", borderBottom: `1px solid ${mix(C.border, 45)}` }}>
-          <div style={{ flex: "1 1 260px", minWidth: 0 }}>
-            <MenoKlienta meno={n.klient} onKlient={onKlient} style={{ fontSize: 13, fontWeight: 600, color: C.text }} />
-            <span style={{ fontSize: 11.5, color: C.orange, marginLeft: 8 }}>{NAZOV_NALEZU[n.druh]}</span>
-            <div style={{ fontSize: 12.5, color: C.textMuted, lineHeight: 1.45, marginTop: 2 }}>{n.text}</div>
+      {!nalezy.length && <div style={{ fontSize: 12, color: C.green }}>{vieOTom.length ? "Nič ďalšie nečaká na odpoveď." : "Každý balíček má platbu, každá platba balíček a hodiny sedia."}</div>}
+      {nalezy.map((n) => {
+        const caka = n.od ? vetaCakania(uhrady, n.klient, n.od, dnes) : null;
+        return (
+          <div key={n.kluc} style={{ ...rad, gap: 10, padding: "7px 0", borderBottom: `1px solid ${mix(C.border, 45)}` }}>
+            <div style={{ flex: "1 1 260px", minWidth: 0 }}>
+              <MenoKlienta meno={n.klient} onKlient={onKlient} style={{ fontSize: 13, fontWeight: 600, color: C.text }} />
+              <span style={{ fontSize: 11.5, color: C.orange, marginLeft: 8 }}>{NAZOV_NALEZU[n.druh]}</span>
+              <div style={{ fontSize: 12.5, color: C.textMuted, lineHeight: 1.45, marginTop: 2 }}>
+                {n.text}
+                {caka && <span style={{ color: caka.dlhsie ? C.orange : undefined }}> {caka.text.replace(/^č/, "Č")}.</span>}
+              </div>
+              <div style={{ fontSize: 12, color: C.textMuted, lineHeight: 1.45, marginTop: 2 }}><b style={{ color: C.text, fontWeight: 600 }}>Prečo je tu:</b> {n.preco}</div>
+            </div>
+            {n.otazka
+              ? onPlatby && <button style={tlacidlo(true)} onClick={onPlatby}>Vyriešiť</button>
+              : onAck && <button style={tlacidlo(false)} onClick={() => onAck(n.kluc, `${ODPOVED}viem o tom`, true)}>Viem o tom</button>}
           </div>
-          {n.otazka
-            ? onPlatby && <button style={tlacidlo(true)} onClick={onPlatby}>Vyriešiť</button>
-            : <button disabled={bezi === n.kluc} style={tlacidlo(false)} onClick={() => void viem(n)}>{bezi === n.kluc ? "Ukladám…" : "Viem o tom"}</button>}
+        );
+      })}
+      {vieOTom.length > 0 && (
+        <div style={maly}>
+          Vieš o nich, platba ešte neprišla. Uzávierku nebrzdia, na Dnes ostávajú v Nezaplatených, kým nezaplatia:
+          {vieOTom.map((x) => (
+            <div key={x.kluc} style={{ ...rad, gap: 8 }}>
+              <span>{x.klient} · {fmtCZK(x.doplatit)} · {vetaCakania(uhrady, x.klient, x.od, dnes).text}</span>
+              {onAck && <button style={{ border: "none", background: "none", padding: "4px 2px", color: C.accentLight, fontSize: 12, cursor: "pointer", fontFamily: "inherit" }} onClick={() => onAck(x.kluc, "", false)}>vrátiť</button>}
+            </div>
+          ))}
         </div>
-      ))}
+      )}
+      {suhrn && <div style={maly}>{vetaSuhrnu(suhrn)}</div>}
     </>
   );
 }

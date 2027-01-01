@@ -2099,6 +2099,7 @@ export function PSBApp() {
         // a napísaná odpoveď by sa stratila bez stopy.
         void saveAnomaly(key, note, ack).then((ok) => {
           if (ok) return;
+          setChybaZapisu("Odpoveď sa NEZAPÍSALA, položka je späť. Skús znova.");
           setData((prev) => {
             const next = { ...prev, anomalyAck: { ...prev.anomalyAck } };
             if (predtym) next.anomalyAck[key] = predtym;

@@ -56,6 +56,14 @@ describe("hodiny pred zamknutím mesiaca", () => {
   it("sľúbené doplnenie, ktoré sa nezapísalo", () => {
     expect(nalezy([b({})], { [`platnost|${K}|2026-12-10`]: { note: "doplnenie 2 h — platnosť do 2026-12-10" } })).toEqual(["menej-hodin"]);
   });
+  it("starší dlh ostáva v zozname a odklik platí len pre jednu uzávierku", () => {
+    const d = { klient: K, den: "2026-11-05", nazov: "6h", cena: 7790, doplatit: 7790, zdroj: "kokpit" as const };
+    const [n] = nalezyMesiaca("2026-12", { clients: {}, dlhy: [d, { ...d, den: "2027-01-02" }], acks: {} });
+    expect(n.preco).toContain("staršieho mesiaca");
+    const acks = { [n.kluc]: { note: `${ODPOVED}viem o tom` } };
+    expect(nalezyMesiaca("2026-12", { clients: {}, dlhy: [d], acks })).toEqual([]);
+    expect(nalezyMesiaca("2027-01", { clients: {}, dlhy: [d], acks })).toHaveLength(1);
+  });
   it("november sa nesúdi", () => expect(nalezyMesiaca("2026-11", { clients: {}, dlhy: [{ klient: K, den: "2026-11-05", nazov: "x", cena: 1, doplatit: 1, zdroj: "kokpit" }], acks: {} })).toEqual([]));
 });
 

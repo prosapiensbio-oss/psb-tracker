@@ -52,7 +52,7 @@ const dlhyPo = dlhyKlientov({
   platby: platby.map((p: any) => ({ id: p.id, klient: p.klient, datum: den(p.datum), suma: Number(p.suma_czk) || 0, zruseneAt: p.zrusene_at || null, vopred: !!p.vopred, sposob: p.sposob, fioId: p.fio_id })),
   balicky: balickyPo.map((b: any) => ({ id: b.id, klient: b.klient, nazov: String(b.nazov || ""), cena: b.cena_czk == null ? null : Number(b.cena_czk), platnostOd: den(b.platnost_od), zdroj: String(b.zdroj || ""), zruseneAt: b.zrusene_at || null })),
   ptPlatby: payments.map((p: any) => ({ klient: String(p.client || ""), datum: den(p.date), suma: Number(p.amount) || 0 })),
-  ptHistoria: historiaBalickov.map((h: any) => ({ klient: h.client, od: den(h.validFrom) })),
+  ptHistoria: historiaBalickov.map((h: any) => ({ klient: h.client, od: den(h.validFrom), cena: h.payment ?? null })),
 }).polozky;
 console.log("\nDLH PO ZALOŽENÍ (len dotknutí):");
 for (const n of navrhy) {

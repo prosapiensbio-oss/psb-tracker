@@ -52,6 +52,7 @@ import { BARTER_KLIENTI } from "./barter";
 import { jeOtvaraciZostatok, KURZ_BTC, cenaPoslednehoBalicka, nezaplateneZKokpitu, zaplateneVPtminderi, type BalicekDlh, type PlatbaDlh } from "./dlhKlienta";
 import { normName } from "./format";
 import { KOKPIT_OD } from "./sedeniaZKalendara";
+import type { UhradaBalicka } from "./uhradyBalickov";
 import { poplatkyPoOdrataniPlatieb, type Platba } from "./platbyEvidencia";
 
 /**
@@ -92,8 +93,11 @@ export type VstupDlhov = {
   balicky: { id?: string; klient: string; nazov: string; cena: number | null; platnostOd: string; zdroj: string; zruseneAt?: string | null; poznamka?: string | null }[];
   /** Platby z PTmindera — len pre poistku (krok 3). */
   ptPlatby: { klient: string; datum: string; suma: number }[];
-  /** Začiatky členstiev z histórie PTmindera — len pre poistku (krok 3). */
-  ptHistoria: { klient: string; od: string }[];
+  /**
+   * Členstvá z histórie PTmindera — pre poistku (krok 3) a s cenou aj pre
+   * `bezPlatiebStarsich`.
+   */
+  ptHistoria: { klient: string; od: string; cena?: number | null }[];
   /**
    * Uhradené faktúry: balíček na faktúre a platba, ktorú k nej niekto priradil
    * (`vydane_faktury` + `vydane_faktury_polozky`). Tá platba patrí najprv jemu.
@@ -165,6 +169,64 @@ export type RozporPtminder = {
  * Všetko, čo klienti dlžia, ako zoznam predajov. Volá ho `loadData` (raz pre
  * všetkých) a `/api/platby` pri príznaku „vopred" (pre jedného klienta).
  */
+/**
+ * PLATBA ZA STARŠÍ BALÍČEK NEPLATÍ NOVŠÍ (Barbora Vanková, 1. 1. 2027).
+ *
+ * V `balicky` sú len predaje od augusta; staršie pozná iba história PTmindera.
+ * Platby sa však berú už od troch týždňov pred prvým balíčkom, takže platba
+ * 13. 8. za júlové členstvo zaplatila augustové, každá ďalšia sa posunula
+ * o balíček a na konci ostalo 6 990 Kč „vopred" — ďalšie předplatné by vyšlo
+ * ako zaplatené a odkaz by od klientky peniaze nepýtal.
+ *
+ * Preto si členstvá, ktoré v `balicky` nie sú, najprv od najstaršieho vezmú
+ * svoju platbu (suma do 10 %, alebo dve platby, ktoré sa na cenu zložia).
+ * Nezoberú platbu priradenú faktúrou ani platbu od 1. 10. (KOKPIT_OD).
+ * Členstvo zaplatené LEN v PTminderi si z Kokpitu neberie nič.
+ */
+export function bezPlatiebStarsich<P extends PlatbaDlh>(
+  platby: P[],
+  balicky: BalicekDlh[],
+  historia: { od: string; cena?: number | null }[],
+  ptPlatby: { datum: string; suma: number }[],
+  viazanePlatby: ReadonlySet<string> = new Set(),
+): P[] {
+  const nase = balicky.filter((b) => !b.zruseneAt && (b.cena || 0) > 0).map((b) => den(b.platnostOd)).sort();
+  const zive = platby.filter((p) => !p.zruseneAt && p.suma > 0);
+  if (!nase.length || !zive.length) return platby;
+  // Prvá platba v Kokpite mohla prísť až 45 dní po začiatku svojho členstva;
+  // ešte staršie členstvá tu platbu nemajú.
+  const odkedy = posunDni(zive.map((p) => den(p.datum)).sort()[0], -45);
+  const starsie = historia
+    .map((h) => ({ od: den(h.od), cena: Math.round(h.cena || 0) }))
+    .filter((h) => h.cena > 0 && h.od >= odkedy && h.od < nase[0] && h.od < KOKPIT_OD && !nase.some((d) => dni(d, h.od) <= 5))
+    .sort((a, b) => a.od.localeCompare(b.od));
+  if (!starsie.length) return platby;
+  const volne = zive
+    .filter((p) => den(p.datum) < KOKPIT_OD && !p.vopred && !(p.id && viazanePlatby.has(p.id)))
+    .sort((a, b) => den(a.datum).localeCompare(den(b.datum)));
+  const minute = new Set<P>();
+  const sedi = (suma: number, cena: number) => Math.abs(suma - cena) <= cena * KURZ_BTC;
+  for (const h of starsie) {
+    const vOkne = (d: string) => den(d) >= posunDni(h.od, -21) && den(d) <= posunDni(h.od, 45);
+    const kand = volne.filter((p) => !minute.has(p) && vOkne(p.datum));
+    const dve = (() => {
+      for (let i = 0; i < kand.length; i++) for (let j = i + 1; j < kand.length; j++) {
+        if (Math.abs(kand[i].suma + kand[j].suma - h.cena) <= 1) return [kand[i], kand[j]];
+      }
+      return null;
+    })();
+    const jedna = kand.find((p) => sedi(p.suma, h.cena));
+    const jeho = dve && (!jedna || dve.includes(jedna)) ? dve : jedna ? [jedna] : null;
+    if (!jeho) continue;
+    // Platba v PTminderi, ktorá v Kokpite dvojča nemá, zaplatila toto členstvo.
+    const lenPt = ptPlatby.some((p) => vOkne(p.datum) && Math.abs(Math.round(p.suma) - h.cena) <= 1
+      && den(p.datum) < den(jeho[0].datum) && !zive.some((q) => dni(den(q.datum), den(p.datum)) <= 10 && sedi(q.suma, p.suma)));
+    if (lenPt) continue;
+    for (const p of jeho) minute.add(p);
+  }
+  return minute.size ? platby.filter((p) => !minute.has(p)) : platby;
+}
+
 export function dlhyKlientov(v: VstupDlhov): {
   polozky: DlhPolozka[];
   /** Poplatky po kroku 1 — zoznam, ktorý appka drží ako `data.poplatky`. */
@@ -189,6 +251,8 @@ export function dlhyKlientov(v: VstupDlhov): {
    * a stránka za odkazom, nech nepýtajú platbu druhýkrát.
    */
   naDalsiZaplatene: string[];
+  /** Zaplatené balíčky od 1. 10. 2026: začiatok a deň, keď prišli celé peniaze. */
+  uhrady: UhradaBalicka[];
 } {
   const barter = new Set(BARTER_KLIENTI.map(normName));
   // 1. Poplatky mínus platby z Kokpitu.
@@ -225,7 +289,13 @@ export function dlhyKlientov(v: VstupDlhov): {
   //    svojho obdobia a zvyšok ide novším (Gažo 15. 10. 2026, viď
   //    `nezaplateneZKokpitu`). Novším sa tak peňazí len pridá, nikdy neuberie.
   const naDalsiZaplatene: string[] = [];
+  const uhrady: UhradaBalicka[] = [];
   const viazane = new Map((v.viazane || []).filter((x) => x.balicekId && x.platbaId).map((x) => [x.balicekId, x.platbaId] as const));
+  const viazaneIds = new Set(viazane.values());
+  for (const [k, bs] of bal) {
+    const moje = pl.get(k);
+    if (moje) pl.set(k, bezPlatiebStarsich(moje, bs, v.ptHistoria.filter((h) => normName(h.klient) === k), v.ptPlatby.filter((p) => normName(p.klient) === k), viazaneIds));
+  }
   const kokpit = [...bal.entries()].flatMap(([k, bsPovodne]) => {
     const klient = meno.get(k) || k;
     // Poradové číslo, nie obsah: dva rovnaké balíčky (deň, cena, názov) sú
@@ -237,7 +307,12 @@ export function dlhyKlientov(v: VstupDlhov): {
       const cena = cenaPoslednehoBalicka(bs);
       if (cena > 0 && zvysok.kc + 1 >= cena) naDalsiZaplatene.push(klient);
     };
-    const prve = nezaplateneZKokpitu(bs, pl.get(k) || [], undefined, zvysok, viazane).map((b) => ({ ...b, klient }));
+    let stopa: { b: (typeof bs)[number]; zaplatene: string }[] = [];
+    const zapisUhrady = () => {
+      if (barter.has(k)) return;
+      for (const u of stopa) if (u.b.platnostOd >= KOKPIT_OD) uhrady.push({ klient, od: u.b.platnostOd, zaplatene: u.zaplatene, cena: Math.round(u.b.cena || 0) });
+    };
+    const prve = nezaplateneZKokpitu(bs, pl.get(k) || [], undefined, zvysok, viazane, stopa).map((b) => ({ ...b, klient }));
     // KOKPIT JE PRAVDA OD 1. 10. 2026 (Jerry, 21. 10. 2026: „nemal by byť už
     // Kokpit zdroj pravdy?"). Poistka z PTmindera odpúšťa len balíčky spred
     // prechodu; novší balíček zaplatí len platba v Kokpite (banka, zošit,
@@ -303,10 +378,12 @@ export function dlhyKlientov(v: VstupDlhov): {
         && !pytat.some((x) => x.poradie === b.poradie) && lenVPtminderi(b)).map((b) => b.poradie)
       : [];
     const odpustene = new Set([...odpusteneP.map((b) => b.poradie), ...navyse]);
-    if (!odpustene.size) { zapisZvysok(); return prve; }
-    const druhe = nezaplateneZKokpitu(bs, pl.get(k) || [], (b) => odpustene.has(b.poradie), zvysok, viazane)
+    if (!odpustene.size) { zapisZvysok(); zapisUhrady(); return prve; }
+    stopa = [];
+    const druhe = nezaplateneZKokpitu(bs, pl.get(k) || [], (b) => odpustene.has(b.poradie), zvysok, viazane, stopa)
       .map((b) => ({ ...b, klient }));
     zapisZvysok();
+    zapisUhrady();
     return druhe;
   });
 
@@ -347,7 +424,7 @@ export function dlhyKlientov(v: VstupDlhov): {
     .filter((x) => !barter.has(normName(x.klient)))
     .sort((a, b) => a.den.localeCompare(b.den) || a.klient.localeCompare(b.klient));
 
-  return { polozky, otvorenePoplatky: otvorene, dvojcata, rozporyPtminder, naDalsiZaplatene };
+  return { polozky, otvorenePoplatky: otvorene, dvojcata, rozporyPtminder, naDalsiZaplatene, uhrady };
 }
 
 /**

@@ -51,7 +51,7 @@ import { KrokDopyty, KrokUzavierka, type KrokUzavierkyKarta, ZdrojeKlientov } fr
 import { VytazenostTyzdna } from "./WorkspaceKroky";
 import { PoukazyKarta } from "./PoukazyKarta";
 import { NalezyMesiacaZoznam, PlatbyNesedia } from "./PlatbyNesedia";
-import { nalezyMesiaca } from "../../lib/psb/kontrolaMesiaca";
+import { klucDlhuMesiaca, nalezyMesiaca } from "../../lib/psb/kontrolaMesiaca";
 import { jePoukazKlient, klientPoukazu, popisPoukazu, poukazPrePlatbu, poukazyNaVyber, spominaPoukaz } from "../../lib/psb/poukazy";
 import { AutomatickeBalicky, TyzdenKalendara, type Zvyraznenie, KrokPlatnost, KrokSms, NadpisSekcie, OtazkyPlatieb, ProfilKlienta, VsetkoVybavene } from "./WorkspaceKroky";
 import { bezAktivnehoBalicka, klucVybaveniaBezBalicka, treningyZObochZdrojov, vMinuseKlienta, type BezBalicka } from "../../lib/psb/bezBalicka";
@@ -2191,7 +2191,9 @@ export function Workspace({ clients, mena, ktoSom, data, kalUdalosti, buduceTren
               platbyHodiny: (
                 <NalezyMesiacaZoznam
                   nalezy={nalezyMesiaca(mk, { clients, dlhy: data.dlhy, platbyBezBalicka: data.platbyBezBalicka, chybajucePlatby: data.chybajucePlatby, dvePlatby: data.dvePlatby, acks: data.anomalyAck || {} })}
-                  onKlient={naStol} onHotovo={poZapise}
+                  vieOTom={(data.dlhy || []).filter((d) => d.den.slice(0, 7) <= mk && data.anomalyAck?.[klucDlhuMesiaca(mk, d)]).map((d) => ({ klient: d.klient, od: d.den, doplatit: d.doplatit, kluc: klucDlhuMesiaca(mk, d) }))}
+                  uhrady={data.uhradyBalickov}
+                  onKlient={naStol} onAck={actions?.ackAnomaly}
                   onPlatby={() => {
                     const idx = zive.findIndex((x) => x.druh === "krok" && x.krok === "platby");
                     if (idx >= 0) setI(idx);

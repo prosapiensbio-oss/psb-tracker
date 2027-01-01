@@ -89,7 +89,7 @@ const { polozky: dlhy, otvorenePoplatky, dvojcata } = dlhyKlientov({
     // a kontrola mu hlásila dlh 77 240 Kč aj −6 h — appka ju posiela (22. 10. 2026).
     poznamka: b.poznamka || null })),
   ptPlatby: payments.map((p: any) => ({ klient: String(p.client || ""), datum: den(p.date), suma: Number(p.amount) || 0 })),
-  ptHistoria: historiaBalickov.map((h: any) => ({ klient: h.client, od: den(h.validFrom) })),
+  ptHistoria: historiaBalickov.map((h: any) => ({ klient: h.client, od: den(h.validFrom), cena: h.payment ?? null })),
   viazane: (() => { try { return viazaneZRiadkov(nacitaj("viazane")); } catch { return []; } })(),
 });
 const bezHodin = bezHodinZDlhov(dlhy, dvojcata);

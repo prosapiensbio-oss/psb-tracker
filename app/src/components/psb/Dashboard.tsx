@@ -8,6 +8,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 
 import { dlznici } from "../../lib/psb/dlznici";
+import { vetaCakania } from "../../lib/psb/uhradyBalickov";
 import { platiteliaZOverridov } from "../../lib/psb/platiZa";
 import { textZostatku } from "../../lib/psb/zostatokText";
 import { objednaneVerzia,
@@ -1503,6 +1504,7 @@ export function Dashboard({
                         ? `${fmtDMY(p.polozky[0].datum)} · ${p.polozky[0].popis.split(" - from ")[0] || "poplatok"}`
                         : `${p.polozky.map((x) => fmtCZK(x.suma)).join(" + ")} · od ${fmtDMY(p.najstarsi)}`}
                       {p.platiZaNeho ? ` · platí ${p.platiZaNeho}` : ""}
+                      {((c) => <span style={{ color: c.dlhsie ? C.orange : undefined }}> · {c.text}</span>)(vetaCakania(data.uhradyBalickov, p.meno, p.najstarsi, dnesPraha()))}
                       {hodinyDlznikov.has(normName(p.meno)) ? ` · ${hodinyDlznikov.get(normName(p.meno))}` : ""}
                     </span>
                   </button>

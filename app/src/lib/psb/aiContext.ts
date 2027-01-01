@@ -5,6 +5,7 @@
 // util, top KPIs), we mirror that exact logic below rather than reuse a
 // deprecated field (e.g. capacity.effHours is reference-only, NOT what the card shows).
 import { vetaChybajucej } from "./kontrolaPlatieb";
+import { suhrnUhrad, vetaCakania, vetaSuhrnu } from "./uhradyBalickov";
 import { platbyNaZaplatenie, stavPlatieb, type StavPlatby } from "./platbyMesiaca";
 import { ROCNE_PLATBY, rocneNaZaplatenie } from "./rocnePlatby";
 import { nechceHovor } from "./dopytTestPostury";
@@ -1044,7 +1045,9 @@ export function buildAiContext(
         klient: d.klient, sumaCzk: r0(d.doplatit), cenaCzk: r0(d.cena), datum: d.den, zaCo: d.nazov,
         zdroj: d.zdroj === "kokpit" ? "balíček z Kokpitu" : "starý poplatok z archívu PTmindera",
         trener: clients[d.klient]?.primaryTrainer || "neznámy",
+        cakanie: vetaCakania(data.uhradyBalickov, d.klient, d.den, dnesPraha()).text,
       })),
+      akoDlhoPlatia: ((s) => (s ? { ...s, veta: vetaSuhrnu(s) } : null))(suhrnUhrad(data.uhradyBalickov)),
       poznamka: "PREČÍTAJ, NEPOČÍTAJ. Jedno pravidlo „zaplatený“ pre celý Kokpit: staré otvorené poplatky z archívu PTmindera mínus platby zapísané v Kokpite, balíčky nahodené v Kokpite, na ktoré platby nestačili (sumaCzk = koľko ešte chýba, cenaCzk = celá cena), a ten istý predaj zapísaný v oboch systémoch len raz. Kto má nezaplatený balíček, nemá z neho hodiny. Je to stav k poslednému importu a stiahnutiu banky — nehovor „dlhuje dnes“, ale „podľa Kokpitu je otvorené“. Karta v Kokpite sa filtruje trénerom, preto pri otázke jedného trénera použi podlaTrenera. Surový dopyt do tabuľky poplatky alebo balicky dá iné čísla — odpovedaj odtiaľto.",
     },
     /**
