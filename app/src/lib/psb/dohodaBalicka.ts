@@ -1,3 +1,4 @@
+import { CENNIK, platnostDo } from "./cennik";
 import { fmtCZK } from "./format";
 
 /**
@@ -43,3 +44,15 @@ const den = (d: string) => `${Number(d.slice(8, 10))}. ${Number(d.slice(5, 7))}.
 /** Veta do poznámky balíčka aj do profilu. */
 export const vetaDohody = (d: DohodaBalicka) =>
   `${ZNACKA_DOHODY}: ${d.hodiny} h za ${fmtCZK(d.cena)} (do ${den(d.do)})${d.poznamka ? ` — ${d.poznamka}` : ""}`;
+
+/**
+ * JEDNA HODINA JE INÝ PRODUKT, NIE MENŠÍ BALÍČEK (Petra Bambúšková, 1. 1. 2027:
+ * chodí raz do mesiaca, platí po jednej hodine). Dohoda mení len hodiny a cenu,
+ * takže by vznikol „6h Balíček" s jednou hodinou a platnosťou na 8 týždňov.
+ * Pri inom počte hodín ostáva názov aj platnosť návrhu (Eva Doležalová, 4 h).
+ */
+export function produktDohody(d: DohodaBalicka, nazov: string, od: string): { nazov: string; doDna: string } | null {
+  if (d.hodiny !== 1) return null;
+  const s = CENNIK.find((x) => x.nazov === (/online|^on\b/i.test(nazov) ? "1h Balíček online" : "1h Balíček"));
+  return s ? { nazov: s.nazov, doDna: platnostDo(od, s.tyzdnov, s.mesiacov) } : null;
+}

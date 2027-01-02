@@ -2,7 +2,7 @@ import { balicekBerieFakturu, balicekZFaktury } from "../../lib/psb/fakturaNaDal
 import { NAZOV_POPLATKU_UKONCENIA, poznamkaUkonceniaPredplatneho } from "../../lib/psb/ukonceniePredplatneho";
 import { prenosSoStropom } from "../../lib/psb/prenosHodin";
 import { chybaZmrazenia, posunDniZmrazenia, poznamkaZmrazenia } from "../../lib/psb/zmrazenie";
-import { dohodaPreDen, vetaDohody } from "../../lib/psb/dohodaBalicka";
+import { dohodaPreDen, produktDohody, vetaDohody } from "../../lib/psb/dohodaBalicka";
 import { cakajucaFaktura, pripojFakturuKBalicku } from "../../lib/psb/fakturaNaDalsi.server";
 import { createFileRoute } from "@tanstack/react-router";
 import { KOKPIT_OD } from "../../lib/psb/sedeniaZKalendara";
@@ -90,7 +90,7 @@ async function podlaDohody(DB: D1Database, klient: string, nazov: string, hodiny
   const rs = await DB.prepare("SELECT name, dohoda_balicka FROM client_overrides WHERE dohoda_balicka IS NOT NULL AND dohoda_balicka <> ''").all();
   const r = ((rs.results || []) as { name: string; dohoda_balicka: string }[]).find((x) => normName(x.name) === normName(klient));
   const d = r ? dohodaPreDen(r.dohoda_balicka, od) : null;
-  return d && { hodiny: d.hodiny, cena: d.cena, veta: vetaDohody(d) };
+  return d && { hodiny: d.hodiny, cena: d.cena, veta: vetaDohody(d), ...produktDohody(d, nazov, od) };
 }
 
 /** Čakajúca faktúra určuje balíček: klient má dostať to, čo má na doklade. */
@@ -402,8 +402,8 @@ export const Route = createFileRoute("/api/balicky")({
             const podlaFa = await podlaFaktury(DB, p.klient, p.nazov, p.hodiny, p.odDna);
             const dohoda = podlaFa ? null : await podlaDohody(DB, p.klient, p.nazov, p.hodiny, p.odDna);
             const { vznikol } = await zapisBalicek(DB, {
-              klient: p.klient, nazov: podlaFa?.nazov ?? p.nazov, hodiny: podlaFa?.hodiny ?? dohoda?.hodiny ?? p.hodiny, od: p.odDna,
-              doDna: podlaFa ? podlaFa.doDna : p.doDna, cena: podlaFa?.cena ?? dohoda?.cena ?? p.cena,
+              klient: p.klient, nazov: podlaFa?.nazov ?? dohoda?.nazov ?? p.nazov, hodiny: podlaFa?.hodiny ?? dohoda?.hodiny ?? p.hodiny, od: p.odDna,
+              doDna: podlaFa ? podlaFa.doDna : dohoda?.doDna ?? p.doDna, cena: podlaFa?.cena ?? dohoda?.cena ?? p.cena,
               poznamka: podlaFa || dohoda ? `${poznamka} · ${(podlaFa || dohoda)!.veta}`.slice(0, 400) : poznamka,
             }, kto || "kokpit", "balicek-predplatne-pokracuje", p.nevycerpane);
             zapisane = true;
@@ -425,8 +425,8 @@ export const Route = createFileRoute("/api/balicky")({
             const podlaFa = await podlaFaktury(DB, n.klient, n.nazov, n.hodiny, n.odDna);
             const dohoda = podlaFa ? null : await podlaDohody(DB, n.klient, n.nazov, n.hodiny, n.odDna);
             const { vznikol } = await zapisBalicek(DB, {
-              klient: n.klient, nazov: podlaFa?.nazov ?? n.nazov, hodiny: podlaFa?.hodiny ?? dohoda?.hodiny ?? n.hodiny, od: n.odDna,
-              doDna: podlaFa ? podlaFa.doDna : n.platnostDo || null, cena: podlaFa?.cena ?? dohoda?.cena ?? n.cena,
+              klient: n.klient, nazov: podlaFa?.nazov ?? dohoda?.nazov ?? n.nazov, hodiny: podlaFa?.hodiny ?? dohoda?.hodiny ?? n.hodiny, od: n.odDna,
+              doDna: podlaFa ? podlaFa.doDna : dohoda?.doDna ?? (n.platnostDo || null), cena: podlaFa?.cena ?? dohoda?.cena ?? n.cena,
               poznamka: podlaFa || dohoda ? `${poznamka} · ${(podlaFa || dohoda)!.veta}`.slice(0, 400) : poznamka,
             }, kto || "kokpit", "balicek-automaticky");
             if (vznikol) vznikli.push({ klient: n.klient, nazov: n.nazov, od: n.odDna, navrat: n.navrat });

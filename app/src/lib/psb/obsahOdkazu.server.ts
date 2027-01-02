@@ -18,6 +18,7 @@
  * členstiev (`osKlientaZoServera`), karta klienta (`packageRemaining`)
  * a dlh z otvorených poplatkov aj vlastnej evidencie (`dlhJednehoKlienta`).
  */
+import { dohodaPreDen, produktDohody, vetaDohody } from "./dohodaBalicka";
 import type { D1Database } from "@cloudflare/workers-types";
 import { terazPraha } from "./cas";
 import type { ClientAgg } from "./compute";
@@ -63,6 +64,9 @@ export function ponukaVOdkaze(
   dnes: string,
 ) {
   const n = ponukaNovehoBalicka(os, cenyBalickovKlienta(meno, balicky, data.historiaBalickov || []), dnes);
+  // Dohoda o balíčku platí aj pre ponuku — inak by QR pýtal cenníkových 6 h.
+  const d = n && n.hodiny !== 1 ? dohodaPreDen(data.clientOverrides?.[meno]?.dohodaBalicka, dnes) : null;
+  if (n && d) return { ...n, hodiny: d.hodiny, cena: d.cena, nazov: produktDohody(d, n.nazov, dnes)?.nazov ?? n.nazov, cenaPoznamka: vetaDohody(d) };
   return n && sBtcZlavou(n, data.clientOverrides?.[meno]);
 }
 
