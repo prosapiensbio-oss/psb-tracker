@@ -26,7 +26,7 @@ import { pokracovaniePredplatneho, type PokracovaniePredplatneho } from "./pokra
 import type { PSBData } from "./types";
 import { jeUkonceny } from "./ukoncenieBalicka";
 import { klucNezaplateneho } from "./zostatokKokpitu";
-import { jeZDohody } from "./dohodaBalicka";
+import { jeZDohody, preskocNeaktivneho } from "./dohodaBalicka";
 
 /**
  * Dáta a odvodení klienti — najdrahšia časť behu (loadData + deriveClients).
@@ -101,7 +101,7 @@ export async function navrhyNovychBalickov(DB: D1Database, dnes: string, zaklad?
   };
   const out: NavrhNovehoBalicka[] = [];
   for (const c of Object.values(clients)) {
-    if (c.status === "Neaktívny") continue;
+    if (preskocNeaktivneho(c, data.clientOverrides?.[c.name]?.dohodaBalicka, dnes)) continue;
     /**
      * NEROZHODNUTÁ PLATNOSŤ UŽ NEBRZDÍ. Do 6. 10. 2026 balíček nevznikol,
      * kým Jerry nepovedal, či zvyšok hodín je doplnenie. Jerry: „nové

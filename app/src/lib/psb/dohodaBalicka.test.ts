@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import { citajDohodu, dohodaPreDen, jeZDohody, produktDohody, vetaDohody } from "./dohodaBalicka";
+import { citajDohodu, dohodaPreDen, jeZDohody, preskocNeaktivneho, produktDohody, vetaDohody } from "./dohodaBalicka";
 import { cenyBalickovKlienta } from "./workspaceKroky";
 
 const json = JSON.stringify({ hodiny: 4, cena: 4660, do: "2027-01-10", poznamka: "2 mesiace" });
@@ -31,5 +31,13 @@ describe("dočasná dohoda o balíčku", () => {
     expect(produktDohody(d, "6h Balíček", "2027-01-14")).toEqual({ nazov: "1h Balíček", doDna: "2027-02-10" });
     expect(produktDohody(d, "6h Balíček online", "2027-01-14")?.nazov).toBe("1h Balíček online");
     expect(produktDohody({ ...d, hodiny: 4 }, "6h Předplatné", "2027-01-14")).toBeNull();
+  });
+  it("platná dohoda prebije dopočítaný Neaktívny, ručný nie", () => {
+    const auto = { status: "Neaktívny", statusOverride: false };
+    expect(preskocNeaktivneho(auto, json, "2026-12-11")).toBe(false);
+    expect(preskocNeaktivneho(auto, json, "2027-01-11")).toBe(true);
+    expect(preskocNeaktivneho(auto, null, "2026-12-11")).toBe(true);
+    expect(preskocNeaktivneho({ ...auto, statusOverride: true }, json, "2026-12-11")).toBe(true);
+    expect(preskocNeaktivneho({ status: "Aktívny", statusOverride: false }, null, "2026-12-11")).toBe(false);
   });
 });

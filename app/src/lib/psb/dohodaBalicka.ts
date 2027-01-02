@@ -56,3 +56,12 @@ export function produktDohody(d: DohodaBalicka, nazov: string, od: string): { na
   const s = CENNIK.find((x) => x.nazov === (/online|^on\b/i.test(nazov) ? "1h Balíček online" : "1h Balíček"));
   return s ? { nazov: s.nazov, doDna: platnostDo(od, s.tyzdnov, s.mesiacov) } : null;
 }
+
+/**
+ * Automat neaktívnym balíčky nezakladá. Kto chodí podľa dohody raz do mesiaca,
+ * má ale za 18 týždňov málo tréningov a appka ho za neaktívneho označí sama —
+ * balíček by po príchode potichu nevznikol (Petra Bambúšková, 2. 1. 2027).
+ * Platná dohoda preto prebije DOPOČÍTANÝ stav; ručne nastavený Neaktívny platí.
+ */
+export const preskocNeaktivneho = (c: { status: string; statusOverride: boolean }, dohoda: string | null | undefined, dnes: string) =>
+  c.status === "Neaktívny" && (c.statusOverride || !dohodaPreDen(dohoda, dnes));
