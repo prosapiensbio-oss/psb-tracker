@@ -10,7 +10,7 @@ import { C, MEMBERSHIP_COLORS, mix } from "../../lib/psb/theme";
 import type { PSBData } from "../../lib/psb/types";
 import {
   byCommitment, commitmentTotal, computeKpis, jarekCalc, kpiDefs, KPI_GROUP_LABELS, nastavPrijmyZTrackera,
-  pnlCalc, QUARTERS, salaryCalc, VZAS_MONTH_LABELS, VZAS_MONTHS, VZAS_TARGETS_BY_YEAR, vzasVerzia,
+  pnlCalc, QUARTERS, salaryCalc, stavDlhu, VZAS_MONTH_LABELS, VZAS_MONTHS, VZAS_TARGETS_BY_YEAR, vzasVerzia,
   type KpiGroup, type KpiOverrides, poslednyMesiacSDatami, predikciaNakladov,} from "../../lib/psb/vzas";
 import { breakEvenRad, poslednyUzavretyIdx } from "../../lib/psb/rezerva";
 import { kpiFmt } from "./Vzas";
@@ -683,11 +683,11 @@ export function useExtraGrafy({
       <Card style={{ marginBottom: 0, height: "100%" }}>
         <H3><Info label="Dlh voči trénerom" text="Kumulovaný rozdiel medzi nárokom (Fix + variabil) a tým, čo si tréner reálne vybral. Kladné číslo = firma dlží trénerovi." /></H3>
         <Klik kam={() => onNavigate("vzas")} onNavigate="Peniaze → Mzdy">
-          <LineChart
+          {stavDlhu() === "ok" ? <LineChart
             data={idxOkno.map((i) => ({ label: MES_LAB[i], values: [j.cumDebt[i], t.cumDebt[i]] }))}
             series={[{ name: "Jerry", color: C.accent }, { name: "Terezka", color: C.accentLight }]}
             height={190} fmt={kcK} autoY alignEnd
-          />
+          /> : <Empty>{stavDlhu() === "caka" ? "Načítavam výplaty…" : "Výplaty sa nenačítali, obnov stránku."}</Empty>}
         </Klik>
       </Card>
     );

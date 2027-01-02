@@ -38,8 +38,8 @@ describe("Iné príjmy nezávisia od poradia dopytov", () => {
 
   it("prechod Fio v App.tsx čaká na `/api/data` a pustí sa znova, keď `peniazeOd` príde neskôr", () => {
     const src = readFileSync(new URL("../../components/psb/App.tsx", import.meta.url), "utf8");
-    expect(/if \(!dataHotove\) return;\s+void fetch\("\/api\/fio"/.test(src)).toBe(true);
-    expect(src).toContain("}, [dataHotove, data.peniazeOd, btcNakupy, btcParovanie, pohybSplits, penazVerzia]);");
+    expect(/if \(!dataHotove \|\| !nastaveniaHotove\) return;\s+void fetch\("\/api\/fio"/.test(src)).toBe(true);
+    expect(src).toContain("}, [dataHotove, nastaveniaHotove, data.peniazeOd, btcNakupy, btcParovanie, pohybSplits, penazVerzia]);");
   });
 
   it("`/api/marketing` nejde pri štarte dvakrát ani po každej obnove dát", () => {

@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   jarekCalc, JAREK_SPLATKY, nastavBtcVyplaty, nastavJarekZTrackera, nastavNakladyZFio,
   nastavPnlBunku, PNL, pnlCalc, pnlJeOpravena, pnlOverridesNaUlozenie, pnlPovodnaHodnota,
-  ZMIERNENE_DLHY, poslednyMesiacSDatami, SALARY, salaryCalc, tempoDlhu, CURRENT_ERA, VZAS_MONTHS,
+  ZMIERNENE_DLHY, nastavZdrojDlhu, stavDlhu, vynulujZdrojeDlhu, poslednyMesiacSDatami, SALARY, salaryCalc, tempoDlhu, CURRENT_ERA, VZAS_MONTHS,
 } from "./vzas";
 
 /**
@@ -280,5 +280,32 @@ describe("tempoDlhu — jedno tempo, vždy s oknom", () => {
 
   test("prázdne okno nespadne", () => {
     expect(tempoDlhu("terezka", []).mesiacov).toBe(0);
+  });
+});
+
+describe("stavDlhu — dlh sa neukáže, kým nie sú všetky zdroje", () => {
+  test("čaká na všetky štyri", () => {
+    vynulujZdrojeDlhu();
+    expect(stavDlhu()).toBe("caka");
+    nastavZdrojDlhu("treningy", true);
+    nastavZdrojDlhu("nastavenia", true);
+    nastavZdrojDlhu("btc", true);
+    expect(stavDlhu()).toBe("caka");
+    nastavZdrojDlhu("banka", true);
+    expect(stavDlhu()).toBe("ok");
+  });
+  test("bez bitcoinovej knihy sa ukáže, bez banky je to chyba", () => {
+    vynulujZdrojeDlhu();
+    nastavZdrojDlhu("treningy", true);
+    nastavZdrojDlhu("nastavenia", true);
+    nastavZdrojDlhu("btc", false);
+    nastavZdrojDlhu("banka", false);
+    expect(stavDlhu()).toBe("chyba");
+    nastavZdrojDlhu("banka", true);
+    expect(stavDlhu()).toBe("ok");
+    // Neskoršia nepodarená obnova už načítané čísla neskryje.
+    nastavZdrojDlhu("banka", false);
+    expect(stavDlhu()).toBe("ok");
+    vynulujZdrojeDlhu();
   });
 });

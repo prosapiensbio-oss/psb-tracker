@@ -26,6 +26,7 @@ import {
   CURRENT_ERA,
   DEBT_CHECKPOINT_2026,
   ZMIERNENE_DLHY,
+  stavDlhu,
   JAREK_SPLATKY,
   JAREK_VKLADY,
   MATYAS,
@@ -1624,6 +1625,18 @@ function SalaryTab({ sessions }: { sessions: PSBData["sessions"] }) {
   const [showAvg, setShowAvg] = useState(false);
   const [chartOpen, setChartOpen] = useState(false);
   const [spolOpen, setSpolOpen] = useState(false);
+  // Celá obrazovka, nielen karta dlhu: bez výplat sú zlé aj priemery a výplata
+  // mesiaca, a úprava kategórií nad polovičným modelom by sa uložila.
+  const stav = stavDlhu();
+  if (stav !== "ok") return (
+    <Card>
+      {stav === "caka" ? <Empty>Načítavam výplaty z banky a bitcoinovej knihy…</Empty> : (
+        <div role="alert" style={{ fontSize: 13, color: C.text, lineHeight: 1.55 }}>
+          <b>Výplaty a dlh sa nedajú spočítať</b> — nenačítali sa pohyby z banky alebo tréningy. Obnov stránku.
+        </div>
+      )}
+    </Card>
+  );
   const j = salaryCalc("jerry");
   const t = salaryCalc("terezka");
   const total = spolocneTotal();

@@ -8,7 +8,7 @@ import { C, mix } from "../../lib/psb/theme";
 import type { PSBData } from "../../lib/psb/types";
 import {
   MATYAS, VZAS_MONTHS, VZAS_MONTH_LABELS, VZAS_TARGETS,
-  breakEvenRad, byCommitment, jarekCalc, pnlCalc, PRIJMY_INE, salaryCalc, vzasVerzia,
+  breakEvenRad, byCommitment, jarekCalc, pnlCalc, PRIJMY_INE, salaryCalc, stavDlhu, vzasVerzia,
 } from "../../lib/psb/vzas";
 import { popisPoplatku, smerDlhu } from "../../lib/psb/prehladPasma";
 import { PristrojeMriezka, type Pasmo, type Pristroj } from "./Prehlad";
@@ -108,8 +108,10 @@ export function PeniazePrehlad({ data, onNavigate }: {
     const vydajeSpolu = polozky.reduce((a, x) => a + x.spolu, 0);
     const top = polozky.filter((x) => x.spolu > 0).sort((a, b) => b.spolu - a.spolu).slice(0, 8);
 
-    const dlhJerry = salaryCalc("jerry").cumDebt[i] || 0;
-    const dlhTerezka = salaryCalc("terezka").cumDebt[i] || 0;
+    // Posledný stav, ako karta „Kam smeruje dlh“ — nie koniec uzavretého
+    // mesiaca: zmiernenie od 1. 1. 2027 by tu inak chýbalo až do februára.
+    const dlhJerry = salaryCalc("jerry").cumDebt.at(-1) || 0;
+    const dlhTerezka = salaryCalc("terezka").cumDebt.at(-1) || 0;
     const jk = jarekCalc().stav;
     const dlhJarek = jk[jk.length - 1] || 0;
 
@@ -252,7 +254,7 @@ export function PeniazePrehlad({ data, onNavigate }: {
       pasmo: "ok",
       // Sčítať Jerryho a Terezkin zostatok nejde — majú opačný smer. Preto
       // veta, nie súčet (smerDlhu v prehladPasma.ts).
-      poznamka: `Výplaty: ${smerDlhu("Jerry", "Jerrymu", v.dlhJerry, fmtCZK)} · ${smerDlhu("Terezka", "Terezke", v.dlhTerezka, fmtCZK)}.`,
+      poznamka: stavDlhu() === "caka" ? "Výplaty sa ešte načítavajú." : stavDlhu() === "chyba" ? "Zostatky výplat sa nenačítali, obnov stránku." : `Výplaty: ${smerDlhu("Jerry", "Jerrymu", v.dlhJerry, fmtCZK)} · ${smerDlhu("Terezka", "Terezke", v.dlhTerezka, fmtCZK)}.`,
       vysvetlenie: "Zostatok toho, čo Jarek do firmy vložil. Vedľa neho stoja zostatky výplat: kladný znamená, že firma dlží trénerovi, záporný, že si tréner vzal viac, než mu podľa nároku patrilo. Sú to dva opačné smery, preto sa nesčítavajú.",
       dobreHore: false,
       kam: onNavigate ? () => onNavigate("vzas", "jarek") : undefined,

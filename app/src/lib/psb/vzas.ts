@@ -964,6 +964,36 @@ let _verzia = 0;
 export const vzasVerzia = () => _verzia;
 const oznacZmenu = () => { _verzia++; };
 
+/**
+ * JE DLH UŽ SPOČÍTANÝ Z CELÉHO SVETA?
+ *
+ * Nárok (hodiny z tréningov) a výplaty (banka, bitcoinová kniha, uložené
+ * úpravy) prichádzajú štyrmi dopytmi. Kým dobehol len prvý, model mal nárok
+ * bez výplat a karta pár sekúnd tvrdila, že firma dlží Jerrymu 400 024 Kč
+ * (nájdené 2. 1. 2027). Dlh sa preto ukáže, až keď sa ozvali všetky zdroje.
+ *
+ * Bitcoinová kniha a nastavenia smú zlyhať: karta sa ukáže a o chýbajúcej
+ * knihe hovorí oranžový pruh nad Peniazmi (v bete je to vždy). Bez banky
+ * alebo bez tréningov je číslo nezmysel, tam sa povie chyba.
+ */
+export type ZdrojDlhu = "treningy" | "nastavenia" | "banka" | "btc";
+const ZDROJE_DLHU = new Map<ZdrojDlhu, boolean>();
+const BEZ_NICH_NIE: ZdrojDlhu[] = ["treningy", "banka"];
+/** Raz načítaný zdroj neskoršie zlyhanie obnovy nezhodí — čísla v modeli ostali. */
+export function nastavZdrojDlhu(zdroj: ZdrojDlhu, ok: boolean): boolean {
+  const bolo = ZDROJE_DLHU.get(zdroj);
+  if (bolo === true || bolo === ok) return false;
+  ZDROJE_DLHU.set(zdroj, ok);
+  oznacZmenu();
+  return true;
+}
+export function stavDlhu(): "caka" | "chyba" | "ok" {
+  if (BEZ_NICH_NIE.some((z) => ZDROJE_DLHU.get(z) === false)) return "chyba";
+  return (["treningy", "nastavenia", "banka", "btc"] as const).every((z) => ZDROJE_DLHU.has(z)) ? "ok" : "caka";
+}
+/** Len pre testy. */
+export function vynulujZdrojeDlhu() { ZDROJE_DLHU.clear(); }
+
 export let PRIJMY_SU_ZIVE = false;
 export function nastavPrijmyZTrackera(cashPodlaMesiaca: Record<string, number>): boolean {
   let zmena = !PRIJMY_SU_ZIVE;

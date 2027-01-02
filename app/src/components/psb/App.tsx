@@ -8,7 +8,7 @@ import { startTransition, useCallback, useEffect, useMemo, useRef, useState } fr
 
 import { nazovFazy } from "../../lib/psb/mapaCyklu";
 import { mzdaZaskoku } from "../../lib/psb/zaskok";
-import { breakEvenRad, PNL, pnlCalc, SPOLOCNE, VZAS_MONTHS, PRVY_MESIAC_OTAZOK, PRVY_MESIAC_Z_FIO, vzasVerzia, nastavBtcVyplaty, nastavHodinyNavyse, nastavHodinyZTrackera, nastavJarekZTrackera, nastavMatyasZTrackera, nastavNakladyZFio, nastavPnlOverrides, nastavPrijmyZTrackera, nastavRucnePrijmy, nastavVyplaty, nastavZmenyKategorii, nazovKategorie, pnlHodnota, pnlOverridesNaUlozenie } from "../../lib/psb/vzas";
+import { breakEvenRad, PNL, pnlCalc, SPOLOCNE, VZAS_MONTHS, PRVY_MESIAC_OTAZOK, PRVY_MESIAC_Z_FIO, vzasVerzia, nastavBtcVyplaty, nastavHodinyNavyse, nastavHodinyZTrackera, nastavJarekZTrackera, nastavMatyasZTrackera, nastavNakladyZFio, nastavPnlOverrides, nastavPrijmyZTrackera, nastavRucnePrijmy, nastavVyplaty, nastavZdrojDlhu, nastavZmenyKategorii, nazovKategorie, pnlHodnota, pnlOverridesNaUlozenie } from "../../lib/psb/vzas";
 import { cakaNaPotvrdenie, patriDoFiltra } from "../../lib/psb/filtrePohybov";
 import type { ExtraReportu, MesiacReportu } from "../../lib/psb/mesacnyReport";
 import { hodnotaKlienta, koncentracia, obnovaBalickov, odchody, prezitie100, prveTreningy, retencia6 } from "../../lib/psb/metrikyKlientov";
@@ -1087,7 +1087,10 @@ export function PSBApp() {
         else { e.jerry += czk / 2; e.terezka += czk / 2; }
       }
       if (nastavBtcVyplaty(podlaMesiaca)) setFioTik((x) => x + 1);
-    }).catch(() => {});
+      return true;
+    }).catch(() => false).then((ok) => {
+      if (nastavZdrojDlhu("btc", ok !== false)) setFioTik((x) => x + 1);
+    });
   }, []);
 
   // Barterové členstvá (Sofia) sa započítavajú ako splátka Jarkovho dlhu —
@@ -1181,6 +1184,8 @@ export function PSBApp() {
   useEffect(() => pocuvaj("peniaze", () => setPenazVerzia((v) => v + 1)), []);
   const [kalVerzia, setKalVerzia] = useState(0);
   useEffect(() => pocuvaj("kalendar", () => setKalVerzia((v) => v + 1)), []);
+  /** Uložené rozdelenia a páry sú načítané — banka sa bez nich spočíta zle. */
+  const [nastaveniaHotove, setNastaveniaHotove] = useState(false);
   const [stavHotovosti, setStavHotovosti] = useState<{ hotovost: number; datum: string } | null>(null);
   /** Faktúry, ktoré zatiaľ nemajú platbu — ponuka pri ručnom párovaní. */
   /** Položky faktúr bez kategórie po mesiacoch — krok „Alza" v uzávierke. */
@@ -1225,6 +1230,9 @@ export function PSBApp() {
       const sal = st["salary_personal"];
       if (sal && typeof sal === "object" && nastavVyplaty(sal as never)) zmena = true;
       if (zmena) setFioTik((x) => x + 1);
+    }).catch(() => {}).then(() => {
+      nastavZdrojDlhu("nastavenia", true);
+      setNastaveniaHotove(true);
     });
   }, [penazVerzia]);
   /** Uloží rozdelenie/priradenie jedného pohybu a prepočíta P&L. Prázdny
@@ -1324,6 +1332,10 @@ export function PSBApp() {
   // opravy v zamknutom mesiaci a vedel povedať „júl sa už dá zamknúť".
   /** Hlavné dáta sú načítané — až potom sa smú spustiť ďalšie ťažké dopyty. */
   const [dataHotove, setDataHotove] = useState(false);
+  // Hodiny a hodiny navyše už sú v modeli (efekty nad data.sessions vyššie).
+  useEffect(() => {
+    if (dataHotove && nastavZdrojDlhu("treningy", data.sessions.length > 0)) setFioTik((x) => x + 1);
+  }, [dataHotove, data.sessions]);
   /**
    * BALÍČEK PRVÝM TRÉNINGOM — automaticky (Jerry, 4. 10. 2026: „balíčky
    * vznikajú automaticky začatím prvej hodiny"). Server prejde klientov
@@ -1595,10 +1607,12 @@ export function PSBApp() {
      * Uzávierka. `data.peniazeOd` v závislostiach je pre prípad, že prvé
      * `/api/data` zlyhalo a dáta prišli až s neskoršou obnovou.
      */
-    if (!dataHotove) return;
+    if (!dataHotove || !nastaveniaHotove) return;
     void fetch("/api/fio", { credentials: "same-origin" })
-      .then((r) => r.json())
-      .then(async (j: FioOdpoved) => {
+      .then((r) => { if (!r.ok) throw new Error(`/api/fio ${r.status}`); return r.json(); })
+      .then(async (j: FioOdpoved & { ok?: boolean }) => {
+        // Chyba databázy príde ako 200 s `ok: false` a prázdnym zoznamom.
+        if (j.ok === false) throw new Error("/api/fio ok: false");
         // Výpočet žije v lib/psb/peniazeZFio.ts — volá ho aj server pre Jarvisa.
         const fa: FaPol[] = await fetch("/api/faktury", { credentials: "same-origin" })
           .then((r) => r.json())
@@ -1623,9 +1637,10 @@ export function PSBApp() {
         setBankaPrijmy(r.prijmyBanka);
         if (nastavNakladyZFio(r.sumy, r.vyplaty)) setFioTik((x) => x + 1);
         if (nastavRucnePrijmy(r.rucnePrijmy)) setFioTik((x) => x + 1);
+        if (nastavZdrojDlhu("banka", true)) setFioTik((x) => x + 1);
       })
-      .catch(() => {});
-  }, [dataHotove, data.peniazeOd, btcNakupy, btcParovanie, pohybSplits, penazVerzia]); // eslint-disable-line react-hooks/exhaustive-deps
+      .catch(() => { if (nastavZdrojDlhu("banka", false)) setFioTik((x) => x + 1); });
+  }, [dataHotove, nastaveniaHotove, data.peniazeOd, btcNakupy, btcParovanie, pohybSplits, penazVerzia]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Kontroly nad bankovými sumami. Register je jediné miesto, kam sa človek
   // pozerá, keď hľadá „čo mám spraviť" — ďalšia karta vedľa neho by znamenala
