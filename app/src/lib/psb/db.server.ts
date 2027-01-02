@@ -13,6 +13,7 @@ import { nahradenieObdobia, type RiadokVKokpite } from "./nahradenieObdobia";
 import { buduceHodiny, doplnHodinySpolu, KOKPIT_OD, sedeniaZKalendara, spojDochadzku, type UdalostKalendara } from "./sedeniaZKalendara";
 import { hodinZNazvuBalicka } from "./klientOsCasu";
 import { normName } from "./format";
+import { GSC_ZAPIS, gscHranica } from "./google";
 import { zapisPlatiZa } from "./platiZa";
 import { dlhyKlientov, bezHodinZDlhov, DOPYT_VIAZANYCH_PLATIEB, viazaneZRiadkov } from "./zaplatene";
 import { jeUkonceny } from "./ukoncenieBalicka";
@@ -823,10 +824,7 @@ export async function ingest(DB: D1Database, filename: string, text: string, act
       const now = new Date().toISOString();
       if (v && v.druh === "graf") {
         for (const m of v.mesiace) {
-          await DB.prepare(
-            `INSERT INTO gsc_mesiace (mesiac, kliky, zobrazenia, updated_at) VALUES (?1,?2,?3,?4)
-             ON CONFLICT(mesiac) DO UPDATE SET kliky=?2, zobrazenia=?3, updated_at=?4`,
-          ).bind(m.mesiac, Math.round(m.kliky), Math.round(m.zobrazenia), now).run();
+          await DB.prepare(GSC_ZAPIS).bind(m.mesiac, Math.round(m.kliky), Math.round(m.zobrazenia), now, gscHranica(new Date())).run();
         }
         added = v.mesiace.length;
       } else if (v && (v.druh === "dopyty" || v.druh === "strany")) {

@@ -7,7 +7,7 @@ import { bindings } from "../../lib/bindings.server";
 import { jeOdPlanovaca } from "../../lib/psb/cronToken.server";
 import { dnesPraha } from "../../lib/psb/cas";
 import {
-  ga4Mesiace, ga4Strany, gscMesiace, gscRebricek, normProperty, normSite, odKedy, zariadenia,
+  ga4Mesiace, ga4Strany, GSC_ZAPIS, gscHranica, gscMesiace, gscRebricek, normProperty, normSite, odKedy, zariadenia,
 } from "../../lib/psb/google";
 import {
   nastavenie, ulozNastavenie as uloz, ziskajToken,
@@ -295,10 +295,7 @@ export const Route = createFileRoute("/api/google")({
               else {
                 const mes = gscMesiace(dni.data || {});
                 for (const m of mes) {
-                  await DB.prepare(
-                    `INSERT INTO gsc_mesiace (mesiac, kliky, zobrazenia, updated_at) VALUES (?1,?2,?3,?4)
-                     ON CONFLICT(mesiac) DO UPDATE SET kliky=?2, zobrazenia=?3, updated_at=?4`,
-                  ).bind(m.mesiac, m.kliky, m.zobrazenia, now).run();
+                  await DB.prepare(GSC_ZAPIS).bind(m.mesiac, m.kliky, m.zobrazenia, now, gscHranica(new Date())).run();
                 }
 
                 // Rebríčky sú snímka za obdobie. Starý sa zahodí celý — dva

@@ -130,6 +130,27 @@ export function gscMesiace(o: GscOdpoved): GscMesiac[] {
   return [...mapa.values()].sort((a, b) => a.mesiac.localeCompare(b.mesiac));
 }
 
+/**
+ * Zápis mesiaca zo Search Console. Parametre: mesiac, kliky, zobrazenia,
+ * updated_at, `gscHranica()`.
+ *
+ * Google drží len posledných ~16 mesiacov a okno sa každú noc posunie. Sťahuje
+ * sa 18, takže najstarší mesiac príde ako torzo — a prepísal ten celý, čo už
+ * v tabuľke bol. Do 2. 1. 2027 takto zmizli jún až august 2025 (95 klikov
+ * ostali 4) a medziročné porovnanie klamalo.
+ *
+ * Uzavretý mesiac sa preto smie len doplniť, nikdy nie zmenšiť. Posledné tri
+ * mesiace sa prepisujú vždy: tam Google čísla ešte spresňuje oboma smermi.
+ */
+export const GSC_ZAPIS = `INSERT INTO gsc_mesiace (mesiac, kliky, zobrazenia, updated_at) VALUES (?1,?2,?3,?4)
+ ON CONFLICT(mesiac) DO UPDATE SET kliky=?2, zobrazenia=?3, updated_at=?4
+ WHERE ?3 >= gsc_mesiace.zobrazenia OR gsc_mesiace.mesiac >= ?5`;
+
+/** Od tohto mesiaca (RRRR-MM) vyššie sa čísla prepisujú bez podmienky. */
+export function gscHranica(dnes: Date): string {
+  return mesiacPraha(dnes, -2);
+}
+
 /** Rebríček dopytov alebo strán — snímka za obdobie, nie časový rad. */
 export function gscRebricek(o: GscOdpoved): GscRiadok[] {
   const von: GscRiadok[] = [];
