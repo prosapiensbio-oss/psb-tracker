@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
-  JAREK_SPLATKY, nastavBtcVyplaty, nastavJarekZTrackera, nastavNakladyZFio,
+  jarekCalc, JAREK_SPLATKY, nastavBtcVyplaty, nastavJarekZTrackera, nastavNakladyZFio,
   nastavPnlBunku, PNL, pnlCalc, pnlJeOpravena, pnlOverridesNaUlozenie, pnlPovodnaHodnota,
   poslednyMesiacSDatami, SALARY, salaryCalc, tempoDlhu, CURRENT_ERA, VZAS_MONTHS,
 } from "./vzas";
@@ -216,6 +216,24 @@ describe("importné settery mažú aj to, čo zo zdroja zmizlo", () => {
     expect(JAREK_SPLATKY["Fix splátka (P&L náklad)"][i]).toBe(0);
     expect(SALARY.jerry.personal["Výplata"][i]).toBe(0);
     expect(SALARY.terezka.personal["Výplata"][i]).toBe(0);
+  });
+});
+
+describe("Jarkova splátka zapísaná ručne", () => {
+  test("zníži aj dlh a zrušenie opravy ho vráti", () => {
+    const KAT = "fixne.prevadzka.splatkaJarek";
+    const i = VZAS_MONTHS.indexOf("2026-12");
+    const rad = JAREK_SPLATKY["Fix splátka (P&L náklad)"];
+    nastavNakladyZFio({ "2026-12": { "fixne.apps.ine": 100 } }, {});
+    const pred = jarekCalc().stav[i];
+    nastavPnlBunku(KAT, "2026-12", 5000);
+    expect(rad[i]).toBe(5000);
+    expect(jarekCalc().stav[i]).toBe(pred + 5000);
+    // Ďalší import z banky opravu nesmie stratiť ani zdvojiť.
+    nastavNakladyZFio({ "2026-12": { "fixne.apps.ine": 100 } }, {});
+    expect(rad[i]).toBe(5000);
+    nastavPnlBunku(KAT, "2026-12", null);
+    expect(jarekCalc().stav[i]).toBe(pred);
   });
 });
 

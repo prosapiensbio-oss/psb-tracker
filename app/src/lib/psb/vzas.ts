@@ -889,6 +889,22 @@ function pouziOverrides(obnov = false): void {
       item.values[i] = suma;
     }
   }
+  zrkadliSplatkuJarka();
+}
+
+/**
+ * Splátka Jarkovi je náklad AJ zníženie dlhu — vždy to isté číslo.
+ *
+ * Ručná oprava bunky menila len náklad: 1. 1. 2027 Jerry zapísal decembrových
+ * 5 000 Kč, zisk klesol, ale dlh ostal. Platí od mesiacov z banky; staršie
+ * riadky sú z Excelu a majú vlastné overené čísla.
+ */
+function zrkadliSplatkuJarka(): void {
+  const naklad = pnlItem("fixne.prevadzka.splatkaJarek")?.values;
+  const rad = JAREK_SPLATKY["Fix splátka (P&L náklad)"];
+  if (!naklad || !rad) return;
+  dorovnaj(rad);
+  VZAS_MONTHS.forEach((mk, i) => { if (mk >= PRVY_MESIAC_Z_FIO) rad[i] = naklad[i] || 0; });
 }
 
 /** Pôvodná hodnota bunky pred ručnou opravou (undefined = nie je opravená). */
@@ -930,6 +946,7 @@ export function nastavPnlBunku(kat: string, mesiac: string, suma: number | null)
     if (!(kluc in PNL_POVODNE)) PNL_POVODNE[kluc] = item.values[i];
     item.values[i] = suma;
   }
+  zrkadliSplatkuJarka();
   oznacZmenu();
   return true;
 }

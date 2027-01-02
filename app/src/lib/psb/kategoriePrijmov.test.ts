@@ -57,6 +57,11 @@ describe("hotovosť vložená na účet", () => {
     expect(jeZaradenyPrijem("vyplaty.jerry")).toBe(true);
     expect(prijemDoPnl("vyplaty.jerry", "2026-12", "2026-10")).toBe(false);
     expect(jeVratenieVydavku("vyplaty.jerry", "2026-12")).toBe(true);
+    // vrátené obom (2. 1. 2027): podiel kamaráta na spoločnom ubytovaní
+    expect(KATEGORIE_PRIJMU_BANKA.some((k) => k.value === "vyplaty.delene")).toBe(true);
+    expect(jeZaradenyPrijem("vyplaty.delene")).toBe(true);
+    expect(prijemDoPnl("vyplaty.delene", "2026-12", "2026-10")).toBe(false);
+    expect(jeVratenieVydavku("vyplaty.delene", "2026-12")).toBe(true);
     expect(jeKategoriaPrijmu("presun")).toBe(false);
     expect(prijemDoPnl("presun", "2026-11", "2026-10")).toBe(false);
   });

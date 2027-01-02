@@ -44,13 +44,20 @@ export const PRESUN_HOTOVOSTI = "presun";
  * Dovtedy sa to dalo len skrytým rozdelením pohybu.
  */
 export const VRATENE_JERRYMU = "vyplaty.jerry";
+/**
+ * VRÁTENÉ VÁM OBOM (Jerry, 2. 1. 2027: „akokeby z účtu nikdy neodišlo“). Firemnou kartou zaplatili
+ * spoločné súkromné ubytovanie a kamarát poslal svoj podiel na Fio. Ponuka to nepoznala, platba sa
+ * hlásila ako čakajúca a skončila ako „Iný príjem“. Zníži výplatu 50/50, do P&L nejde.
+ */
+export const VRATENE_OBOM = "vyplaty.delene";
 export const KATEGORIE_PRIJMU_BANKA: { value: string; label: string }[] = [
   ...KATEGORIE_PRIJMU,
   { value: PRESUN_HOTOVOSTI, label: "Hotovosť vložená na účet" },
   { value: VRATENE_JERRYMU, label: "Vrátené Jerrymu (súkromné, zníži jeho výplatu)" },
+  { value: VRATENE_OBOM, label: "Vrátené vám obom (súkromné, zníži výplatu 50/50)" },
 ];
 /** Príjem z banky, ktorý už má zaradenie a na klienta nečaká. */
-export const jeZaradenyPrijem = (k: string | null | undefined) => jeKategoriaPrijmu(k) || k === PRESUN_HOTOVOSTI || k === VRATENE_JERRYMU;
+export const jeZaradenyPrijem = (k: string | null | undefined) => jeKategoriaPrijmu(k) || k === PRESUN_HOTOVOSTI || k === VRATENE_JERRYMU || k === VRATENE_OBOM;
 
 export const nazovPrijmu = (k: string | null | undefined) => KATEGORIE_PRIJMU.find((x) => x.value === (k || ""))?.label || "";
 
