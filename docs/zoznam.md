@@ -671,7 +671,7 @@ Otvorené:
 3. [x] Hodina navyše = len práca pre PSB, to, čo sa zapíše pri týždennej únave (Jerry 26. 10.).
 4. [x] Kokpit: nárok s hodinami navyše od októbra 2026 (strop 40 h, spolu 25 000), strážca stráži zálohy od 11/2026, veta pri kladnom dlhu opravená — nasadené 27. 10. 2026 (commit 7429164).
 5. [x] Rezervný účet PSB = Fio 2503222384/2010 (Jerry 27. 10.); prevody naň Kokpit spozná sám, zatvoria pripomienku 5 % a počítajú sa do rezervy firmy.
-6. [ ] **December 2026 pri uzávierke roka: rozhovor o odpustení časti dlhu** (Jerry −162 985, Terezka +7 809 k 30. 9.; zapísané hodiny navyše 27. 7.–30. 9. = 116 h × 450 = 52 290 Kč ako podklad).
+6. [x] Dlh pri uzávierke roka: Jerryho dlh je od 1. 1. 2027 **zmiernený** (nie odpustený) o prírastok roka 2026, 79 924 Kč, zo 154 063 na 74 139 Kč; zodpovedá neplateným hodinám navyše. Terezka súhlasí (Jerry, 2. 1. 2027). Kód: `ZMIERNENE_DLHY` vo `vzas.ts`.
 
 ## Prvá obrazovka úvodnej stránky — nasadené 10. 11. 2026
 

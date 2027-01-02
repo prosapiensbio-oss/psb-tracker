@@ -9,7 +9,7 @@ import { suhrnUhrad, vetaCakania, vetaSuhrnu } from "./uhradyBalickov";
 import { platbyNaZaplatenie, stavPlatieb, type StavPlatby } from "./platbyMesiaca";
 import { ROCNE_PLATBY, rocneNaZaplatenie } from "./rocnePlatby";
 import { nechceHovor } from "./dopytTestPostury";
-import { breakEvenRad, PNL, SALARY, VZAS_MONTHS, pnlCalc, poslednyMesiacSDatami, salaryCalc as pnlSalary, tempoDlhu, CURRENT_ERA } from "./vzas";
+import { breakEvenRad, ZMIERNENE_DLHY, PNL, SALARY, VZAS_MONTHS, pnlCalc, poslednyMesiacSDatami, salaryCalc as pnlSalary, tempoDlhu, CURRENT_ERA } from "./vzas";
 import { dlhVMene, satsSpolu, stavAktivity, type DataDochadzky, type UdalostDochadzky } from "./mojaDochadzka";
 import { priemerDochadzky } from "./profil";
 import { textZostatku } from "./zostatokText";
@@ -1261,6 +1261,10 @@ export function buildAiContext(
         return {
           poznamka: "Dlh medzi trénerom a firmou podľa mzdového modelu (Nárok = fix 27 000 + (hodiny − 60) × 850, od októbra 2026 navyše hodiny navyše zo zápisov týždennej únavy × 450 Kč, najviac 40 h na osobu a obaja spolu najviac 25 000 Kč — výplatný model A, dohodnutý 26. 10. 2026; minulé mesiace sa neprepočítavajú; výplata chodí 3. za predošlý mesiac, počas mesiaca len záloha; Rozdiel = Nárok − Poslané; dlh sa kumuluje). ZÁPORNÉ číslo = tréner si vybral VIAC, než mu patrilo, teda dlží firme; kladné = firma dlží jemu. Toto je karta „Kam smeruje dlh“ v Peniaze → J&T Výplaty a jediné platné miesto — NIKDY to nedopočítavaj z bankových pohybov, tam sa pod „Jerry vyplata“ mieša výplata s osobnými nákupmi a chýba hotovosť. Mesiac, ku ktorému to platí, je „kMesiacu“. TEMPO (tempoCzkMesacne) je priemerný mesačný pohyb dlhu a platí nad oknom v „tempoOkno“ — je to to isté okno aj ten istý výpočet, aký má karta v predvolenom stave. Tempo bez okna je nezmysel: nad rokom 2026 vyjde iné číslo než nad celou érou modelu. VŽDY povedz aj okno. Keď má Jerry v prepínači iné obdobie, karta ukáže iné číslo — vtedy sa spýtaj, nad čím ho chce. Vlastné tempo z nároku a poslaného NEPOČÍTAJ.",
           kMesiacu: (VZAS_MONTHS[posl] as string) || null,
+          zmiernenie: {
+            poznamka: "Zmiernenie dlhu (hovor ZMIERNENÝ, nie odpustený). V dlhCzk je započítané až od uvedeného mesiaca; keď je kMesiacu starší, povedz dlh aj to, o koľko je od januára zmiernený. Nie je to výplata ani náklad.",
+            zaznamy: ZMIERNENE_DLHY,
+          },
           jerry: osoba("jerry"),
           terezka: osoba("terezka"),
         };

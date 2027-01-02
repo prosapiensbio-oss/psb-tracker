@@ -1016,6 +1016,24 @@ export const DEBT_CHECKPOINT_2026: Record<PersonKey | "jarek", number> = {
   jarek: -334910,
 };
 
+/**
+ * Zmiernenie dlhu — záznam v knihe, nie prepis minulosti.
+ *
+ * Jerry, 2. 1. 2027: „Odpustiť len rok 2026." Dlh narástol zo 74 139 na
+ * 154 063 Kč, lebo do októbra 2026 model neplatil prácu mimo tréningov.
+ * Znižuje sa o prírastok roka 2026; starý dlh 74 139 Kč ostáva. Suma je pevná:
+ * neskoršia oprava roka 2026 sa má v dlhu ukázať, nie ticho zmiznúť.
+ * Jerry v ten istý deň: „terezka súhlasí a dlh je zmiernený, nie odpustený,
+ * o to, čo by bolo zaplatené, keby boli platené hodiny navyše" — preto sa to
+ * na obrazovke ani u Jarvisa nevolá odpustenie.
+ *
+ * Nie je to výplata ani náklad, preto nevstupuje do rozdielu, tempa ani P&L —
+ * mení len kumulovaný dlh od daného mesiaca.
+ */
+export const ZMIERNENE_DLHY: { kto: PersonKey; mesiac: string; suma: number; dovod: string }[] = [
+  { kto: "jerry", mesiac: "2027-01", suma: 79924, dovod: "Dlh je zmiernený, nie odpustený: o prírastok roka 2026, ktorý zodpovedá hodinám navyše mimo tréningov, čo sa vtedy neplatili. Terezka súhlasí, dohodnuté 2. 1. 2027" },
+];
+
 // Before the fix+variabil model existed there was no "nárok", so a founder's
 // debt did not follow from a formula — it was booked directly as a loan from
 // or a repayment to the company. These are those records (jan–aug 2025); from
@@ -1087,13 +1105,15 @@ export type SalaryCalc = {
   spolocneHalf: Vals;
   poslane: Vals;
   rozdiel: Vals;
+  /** Zmiernenie dlhu v danom mesiaci (ZMIERNENE_DLHY); inak nuly. */
+  zmiernene: Vals;
   cumDebt: Vals;
 };
 
 // Nárok = Fix + (hodiny − prah) × sadzba   (unclamped, per the Excel)
 // Poslané = osobné kanály + Spoločné/2
 // Rozdiel = Nárok − Poslané  (kladný = firma dlží trénerovi)
-// Kumulovaný dlh(N) = dlh(N−1) + Rozdiel(N)   ← per brief §06
+// Kumulovaný dlh(N) = dlh(N−1) + Rozdiel(N) + Zmiernenie(N)   ← per brief §06
 // Pred sep 2025 nárok neexistoval, takže Rozdiel = Splátka − Pôžička zo záznamov.
 /**
  * Posledný mesiac, o ktorom appka niečo vie.
@@ -1126,6 +1146,8 @@ export function salaryCalc(key: PersonKey): SalaryCalc {
   const hasModel: boolean[] = [];
   const rozdiel: Vals = [];
   const cumDebt: Vals = [];
+  const zmiernene: Vals = VZAS_MONTHS.map((mk) =>
+    ZMIERNENE_DLHY.filter((o) => o.kto === key && o.mesiac === mk).reduce((a, o) => a + o.suma, 0));
 
   const posledny = poslednyMesiacSDatami();
   // Bežiaci kalendárny mesiac dlh NEHÝBE — z rovnakého dôvodu ako mesiac
@@ -1151,9 +1173,9 @@ export function salaryCalc(key: PersonKey): SalaryCalc {
     // za mesiac, ktorý sa nestal.
     const prazdny = i > posledny || (bezici >= 0 && i >= bezici);
     rozdiel.push(prazdny ? 0 : modelled ? narok[i] - poslane[i] : rec.splatka[i] - rec.pozicka[i]);
-    cumDebt.push((i === 0 ? DEBT_START : cumDebt[i - 1]) + rozdiel[i]);
+    cumDebt.push((i === 0 ? DEBT_START : cumDebt[i - 1]) + rozdiel[i] + zmiernene[i]);
   }
-  return { variabil, navyse, narok, hasModel, personalTotal, spolocneHalf: half, poslane, rozdiel, cumDebt };
+  return { variabil, navyse, narok, hasModel, personalTotal, spolocneHalf: half, poslane, rozdiel, zmiernene, cumDebt };
 }
 
 // Stav Jarek(N) = Stav(N−1) + Splátky(N) − Vklady(N).

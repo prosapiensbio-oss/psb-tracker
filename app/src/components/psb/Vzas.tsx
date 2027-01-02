@@ -25,6 +25,7 @@ import type { NavFocus } from "./App";
 import {
   CURRENT_ERA,
   DEBT_CHECKPOINT_2026,
+  ZMIERNENE_DLHY,
   JAREK_SPLATKY,
   JAREK_VKLADY,
   MATYAS,
@@ -1177,9 +1178,18 @@ function PersonCard({ pk, idx, onZmena }: { pk: PersonKey; idx: number[]; onZmen
                 {idx.map((i) => <td key={i} style={{ ...cell, color: signColor(c.rozdiel[i]), fontWeight: 700 }}>{money(c.rozdiel[i])}</td>)}
                 <td style={{ ...cell, color: signColor(avg(money2(c.rozdiel))), fontWeight: 700, borderLeft: `1px solid ${C.border}` }}>{money(avg(money2(c.rozdiel)))}</td>
               </tr>
+              {idx.some((i) => c.zmiernene[i]) && (
+                <tr>
+                  <td style={lbl}>
+                    <Info text={ZMIERNENE_DLHY.filter((o) => o.kto === pk).map((o) => `${o.dovod}: ${fmtCZK(o.suma)}.`).join(" ") + " Nie je to výplata ani náklad firmy, znižuje len dlh."} label="Zmiernenie dlhu" />
+                  </td>
+                  {idx.map((i) => <td key={i} style={{ ...cell, color: c.zmiernene[i] ? C.green : C.textDim }}>{c.zmiernene[i] ? money(c.zmiernene[i]) : "—"}</td>)}
+                  <td style={{ ...cell, color: C.textDim, borderLeft: `1px solid ${C.border}` }}>—</td>
+                </tr>
+              )}
               <tr>
                 <td style={{ ...lbl, fontWeight: 600, color: C.text }}>
-                  <Info text={`Kumulovaný dlh(N) = dlh(N−1) + Rozdiel(N), od nuly k 1.1.2025. Kontrolný bod z briefu k 1.1.2026: ${fmtCZK(DEBT_CHECKPOINT_2026[pk])} — vypočítaná reťaz naň sadá (rozdiel do 1 Kč je zaokrúhľovanie v Exceli).`} label="Kumulovaný dlh" />
+                  <Info text={`Kumulovaný dlh(N) = dlh(N−1) + Rozdiel(N) + zmiernenie, od nuly k 1.1.2025. Kontrolný bod z briefu k 1.1.2026: ${fmtCZK(DEBT_CHECKPOINT_2026[pk])} — vypočítaná reťaz naň sadá (rozdiel do 1 Kč je zaokrúhľovanie v Exceli).`} label="Kumulovaný dlh" />
                 </td>
                 {idx.map((i) => <td key={i} style={{ ...cell, color: signColor(c.cumDebt[i]), fontWeight: 600 }}>{money(c.cumDebt[i])}</td>)}
                 <td style={{ ...cell, color: C.textDim, borderLeft: `1px solid ${C.border}` }}>—</td>
@@ -1242,6 +1252,14 @@ function DebtBox({ p }: { p: DebtPerson }) {
         <div style={{ fontSize: 12.5, color: rastie ? C.red : C.green, marginTop: 5, fontWeight: 600, marginLeft: 14 }}>
           {rastie ? "▼ dlh rastie" : "▲ dlh klesá"} o {fmtCZK(Math.abs(p.slope))} / mes.
         </div>
+        {/* Zmiernenie je v zostatku, ale riadok v tabuľke vidno len pri období
+            s daným mesiacom — bez tejto vety by karta a tabuľka za rok 2026
+            ukazovali dve rôzne čísla bez vysvetlenia. */}
+        {ZMIERNENE_DLHY.filter((o) => o.kto === p.k).map((o) => (
+          <div key={o.mesiac} style={{ fontSize: 11.5, color: C.textMuted, marginTop: 6, marginLeft: 14, lineHeight: 1.5 }}>
+            Od {MONTHS[VZAS_MONTHS.indexOf(o.mesiac)] || o.mesiac} zmiernený o <b style={{ color: C.text }}>{fmtCZK(o.suma)}</b>. {o.dovod}.
+          </div>
+        ))}
         {/* Číslo, kvôli ktorému sa na túto kartu človek pozerá: koľko hodín.
             Bolo schované v tabuľke pod dvoma rozbaľovačmi naraz, takže ho v
             praxi nikto nevidel. Zostatok bez tohto čísla je len konštatovanie. */}

@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   jarekCalc, JAREK_SPLATKY, nastavBtcVyplaty, nastavJarekZTrackera, nastavNakladyZFio,
   nastavPnlBunku, PNL, pnlCalc, pnlJeOpravena, pnlOverridesNaUlozenie, pnlPovodnaHodnota,
-  poslednyMesiacSDatami, SALARY, salaryCalc, tempoDlhu, CURRENT_ERA, VZAS_MONTHS,
+  ZMIERNENE_DLHY, poslednyMesiacSDatami, SALARY, salaryCalc, tempoDlhu, CURRENT_ERA, VZAS_MONTHS,
 } from "./vzas";
 
 /**
@@ -32,13 +32,27 @@ describe("salaryCalc — bežiaci mesiac", () => {
     }
   });
 
-  test("kumulovaný dlh sa v bežiacom mesiaci nehýbe", () => {
+  test("kumulovaný dlh v bežiacom mesiaci pohne len zmiernenie", () => {
     const i = beziaciIdx();
     if (i <= 0) return;
     for (const kto of ["jerry", "terezka"] as const) {
       const s = salaryCalc(kto);
-      expect(s.cumDebt[i]).toBe(s.cumDebt[i - 1]);
+      expect(s.cumDebt[i]).toBe(s.cumDebt[i - 1] + s.zmiernene[i]);
     }
+  });
+
+  test("zmiernenie za rok 2026 zníži dlh Jerrymu až od januára 2027 a nič iné nehýbe", () => {
+    const i = VZAS_MONTHS.indexOf("2027-01");
+    expect(i).toBeGreaterThan(0);
+    const j = salaryCalc("jerry");
+    expect(j.zmiernene[i]).toBe(79924);
+    expect(j.cumDebt[i] - j.cumDebt[i - 1]).toBeCloseTo(79924 + j.rozdiel[i], 2);
+    expect(j.zmiernene.reduce((a, b) => a + b, 0)).toBe(79924);
+    expect(salaryCalc("terezka").zmiernene.every((x) => x === 0)).toBe(true);
+    // Pred zmiernením je každý mesiac ako predtým: reťaz len z rozdielov.
+    const doDecembra = j.rozdiel.slice(0, i).reduce((a, b) => a + b, 0);
+    expect(j.cumDebt[i - 1]).toBeCloseTo(doDecembra, 2);
+    expect(ZMIERNENE_DLHY.every((o) => VZAS_MONTHS.includes(o.mesiac) && o.suma > 0 && o.dovod)).toBe(true);
   });
 
   test("polia majú dĺžku počtu mesiacov — žiadne torzo na konci", () => {
