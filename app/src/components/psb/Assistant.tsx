@@ -1,3 +1,4 @@
+import { hlaskaKreditu } from "../../lib/psb/chybaKreditu";
 import { oznam } from "../../lib/psb/obnovaSignal";
 import { doSchranky } from "../../lib/psb/kopirovanie";
 import { type CSSProperties, Fragment, useEffect, useMemo, useRef, useState } from "react";
@@ -1784,6 +1785,8 @@ export function Assistant({ chat, onClientClick, onNavigate, bezSpustaca = false
  */
 function errorText(err: string, detail?: string, status?: number): string {
   if (err === "no_key") return "⚠️ AI zatiaľ nie je aktivovaná — chýba API kľúč. Keď ho vložíš do nastavení appky, začnem odpovedať.";
+  const kredit = err === "api_error" ? hlaskaKreditu(detail) : null;
+  if (kredit) return kredit;
   if (err === "api_error") return "⚠️ Model vrátil chybu (skontroluj kredit/kľúč na Anthropic konzole). Skús to prosím znova.";
   if (err === "unauthorized" || status === 401) return "⚠️ Prihlásenie vypršalo — appka ťa odhlásila. Načítaj stránku (⌘R) a prihlás sa znova; otázka aj rozhovor zostávajú uložené.";
   if (err === "empty" || err === "bad_request") return "⚠️ Otázka neodišla celá (prázdna alebo príliš veľká príloha). Skús ju poslať znova, prípadne bez prílohy.";
